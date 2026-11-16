@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configurar acceso Kanban OGA</title>
+  <style>
+    :root {
+      --blue: #1E3A8A;
+      --blue2: #2563EB;
+      --bg: #F1F5F9;
+      --text: #0F172A;
+      --muted: #64748B;
+      --ok: #16A34A;
+      --err: #DC2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 45%, #DBEAFE 100%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 22px;
+    }
+    .card {
+      width: min(520px, 100%);
+      background: white;
+      border-radius: 22px;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, .20);
+      border: 1px solid #DBEAFE;
+      overflow: hidden;
+    }
+    .head {
+      background: linear-gradient(135deg, var(--blue), var(--blue2));
+      color: white;
+      padding: 26px;
+      text-align: center;
+    }
+    .logo {
+      width: 62px;
+      height: 62px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 18px;
+      background: rgba(255,255,255,.15);
+      font-size: 34px;
+      margin-bottom: 12px;
+    }
+    .head h1 { margin: 0; font-size: 24px; }
+    .head p { margin: 8px 0 0 0; opacity: .9; font-size: 14px; }
+    .body { padding: 26px; }
+    .userbox {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 18px;
+      font-size: 14px;
+    }
+    .userbox b { color: var(--blue); }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 14px 0 6px;
+    }
+    input {
+      width: 100%;
+      border: 2px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 13px 14px;
+      font-size: 15px;
+      outline: none;
+    }
+    input:focus {
+      border-color: var(--blue2);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .16);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: 10px;
+      background: #EFF6FF;
+      border-left: 4px solid var(--blue2);
+      padding: 12px;
+      border-radius: 8px;
+    }
+    button {
+      width: 100%;
+      margin-top: 18px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--blue2);
+      color: white;
+      font-weight: 900;
+      font-size: 15px;
+      padding: 14px 16px;
+      cursor: pointer;
+    }
+    button:hover { filter: brightness(.96); }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .msg {
+      display: none;
+      margin-top: 16px;
+      border-radius: 12px;
+      padding: 13px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .msg.ok { display: block; background: #DCFCE7; color: #166534; border: 1px solid #BBF7D0; }
+    .msg.err { display: block; background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; }
+    .loading {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--blue);
+      font-weight: 800;
+      margin-top: 14px;
+    }
+    .spinner {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      border: 3px solid #BFDBFE;
+      border-top-color: var(--blue2);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <div class="logo">🔐</div>
+      <h1>Configurar acceso Kanban</h1>
+      <p>Oficina Guatemalteca de Acreditación</p>
+    </div>
+
+    <div class="body">
+      <div id="userbox" class="userbox">Validando enlace...</div>
+
+      <form id="formConfig" style="display:none" onsubmit="guardarPassword(event)">
+        <label>Nueva contraseña</label>
+        <input id="password" type="password" autocomplete="new-password" placeholder="Ingrese su contraseña" required>
+
+        <label>Confirmar contraseña</label>
+        <input id="confirmacion" type="password" autocomplete="new-password" placeholder="Confirme su contraseña" required>
+
+        <div class="hint">
+          La contraseña debe tener al menos 8 caracteres, incluir una letra mayúscula, una letra minúscula y un número. No comparta esta contraseña.
+        </div>
+
+        <button id="btnGuardar" type="submit">Guardar contraseña</button>
+      </form>
+
+      <div id="loading" class="loading"><div class="spinner"></div><span>Procesando...</span></div>
+      <div id="msg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_CONFIG = "<?!= token ?>";
+    let usuarioActual = null;
+
+    document.addEventListener("DOMContentLoaded", function() {
+      validarToken();
+    });
+
+    function setLoading(show) {
+      document.getElementById("loading").style.display = show ? "flex" : "none";
+      document.getElementById("btnGuardar") && (document.getElementById("btnGuardar").disabled = show);
+    }
+
+    function showMsg(type, text) {
+      const el = document.getElementById("msg");
+      el.className = "msg " + (type === "ok" ? "ok" : "err");
+      el.textContent = text || "";
+    }
+
+    function validarToken() {
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          if (!res || !res.success) {
+            document.getElementById("userbox").innerHTML = "<b>Enlace no válido</b>";
+            showMsg("err", res && res.message ? res.message : "No fue posible validar el enlace.");
+            return;
+          }
+          usuarioActual = res.usuario;
+          document.getElementById("userbox").innerHTML =
+            "<b>Usuario:</b> " + escapeHtml(usuarioActual.nombre || "") + "<br>" +
+            "<b>Correo:</b> " + escapeHtml(usuarioActual.correo || "") + "<br>" +
+            "<b>Rol:</b> " + escapeHtml(usuarioActual.rol || "");
+          document.getElementById("formConfig").style.display = "block";
+        })
+        .withFailureHandler(function(err) {
+          setLoading(false);
+          document.getElementById("userbox").innerHTML = "<b>Error de conexión</b>";
+          showMsg("err", err && err.message ? err.message : "Error al validar el enlace.");
+        })
+        .SEG_validarTokenConfiguracionUsuarioKanban(TOKEN_CONFIG);
+    }
+
+    function guardarPassword(event) {
+      event.preventDefault();
+      const password = document.getElementById("password").value;
+      const confirmacion = document.getElementById("confirmacion").value;
+
+      if (password !== confirmacion) {
+        showMsg("err", "Las contraseñas no coinciden.");
+        return;
+      }
+
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          if (!res || !res.success) {
+            showMsg("err", res && res.message ? res.message : "No se pudo guardar la contraseña.");
+            return;
+          }
+          document.getElementById("formConfig").style.display = "none";
+          showMsg("ok", res.message || "Contraseña configurada correctamente.");
+          setTimeout(function() {
+            if (res.redirectUrl) window.location.href = res.redirectUrl;
+          }, 1800);
+        })
+        .withFailureHandler(function(err) {
+          setLoading(false);
+          showMsg("err", err && err.message ? err.message : "Error guardando contraseña.");
+        })
+        .SEG_guardarPasswordConfiguracionUsuarioKanban({
+          token: TOKEN_CONFIG,
+          password: password,
+          confirmacion: confirmacion
+        });
+    }
+
+    function escapeHtml(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+  </script>
+</body>
+</html>

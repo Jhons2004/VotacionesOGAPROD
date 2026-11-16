@@ -1,0 +1,1877 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seguimiento de Votaciones OGA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ogaBlue: '#1E3A8A',
+            ogaBlue2: '#2563EB',
+            ogaGreen: '#16A34A'
+          },
+          boxShadow: {
+            soft: '0 12px 30px rgba(15, 23, 42, 0.10)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --blue: #1E3A8A;
+      --blue2: #2563EB;
+      --bg: #F1F5F9;
+      --text: #0F172A;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .kanban-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(265px, 1fr));
+      gap: 14px;
+      align-items: start;
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+
+    .kanban-col {
+      min-height: 520px;
+      border-radius: 18px;
+      border: 1px solid #BFDBFE;
+      background: linear-gradient(180deg, #EFF6FF 0%, #E0F2FE 100%);
+      padding: 12px;
+    }
+
+    .kanban-col.drag-over {
+      outline: 3px dashed #2563EB;
+      outline-offset: 2px;
+      background: #DBEAFE;
+    }
+
+    .kanban-card {
+      background: #FFFFFF;
+      border: 1px solid #DBEAFE;
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 11px;
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+      cursor: pointer;
+      transition: transform .16s ease, box-shadow .16s ease;
+    }
+
+    .kanban-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.13);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    .badge.BAJA { background: #DCFCE7; color: #166534; }
+    .badge.MEDIA { background: #FEF3C7; color: #92400E; }
+    .badge.ALTA { background: #FEE2E2; color: #991B1B; }
+    .badge.URGENTE { background: #7F1D1D; color: #FFFFFF; }
+
+    .estado-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, .62);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .modal-card {
+      width: min(920px, 98vw);
+      max-height: 92vh;
+      overflow: auto;
+      background: white;
+      border-radius: 22px;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, .32);
+      border: 1px solid #DBEAFE;
+    }
+
+    .input {
+      width: 100%;
+      border: 2px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 14px;
+      outline: none;
+      background: white;
+      color: #0F172A;
+    }
+
+    .input:focus {
+      border-color: #2563EB;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+    }
+
+    /* Campos de origen bloqueados: datos de la consulta recibida.
+       No deben ser editables por Oficiales ni Administradores. */
+    .input[readonly],
+    .input:disabled,
+    textarea.input[readonly],
+    select.input:disabled {
+      background: #F1F5F9;
+      color: #475569;
+      border-color: #CBD5E1;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .input.locked-origin {
+      background-image: linear-gradient(135deg, rgba(30,58,138,.04), rgba(37,99,235,.02));
+    }
+
+    textarea.input {
+      min-height: 96px;
+      resize: vertical;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform .12s ease, filter .12s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .btn:hover { filter: brightness(.96); transform: translateY(-1px); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+
+    .btn-primary { background: #2563EB; color: white; }
+    .btn-dark { background: #1E3A8A; color: white; }
+    .btn-green { background: #16A34A; color: white; }
+    .btn-red { background: #DC2626; color: white; }
+    .btn-gray { background: #E2E8F0; color: #0F172A; }
+    .btn-yellow { background: #F59E0B; color: white; }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 13px 15px;
+      border-radius: 14px;
+      box-shadow: 0 14px 40px rgba(15, 23, 42, .35);
+      z-index: 3000;
+      max-width: min(440px, calc(100vw - 36px));
+      display: none;
+      font-size: 14px;
+    }
+
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 255, 255, .75);
+      backdrop-filter: blur(2px);
+      z-index: 2500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: #1E3A8A;
+      font-weight: 900;
+    }
+
+    .spinner {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 4px solid #BFDBFE;
+      border-top-color: #2563EB;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 880px;
+    }
+
+    th, td {
+      padding: 11px 10px;
+      border-bottom: 1px solid #E2E8F0;
+      text-align: left;
+      font-size: 13px;
+      vertical-align: top;
+    }
+
+    th {
+      background: #EFF6FF;
+      color: #1E3A8A;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    @media (max-width: 1100px) {
+      .kanban-grid { grid-template-columns: repeat(2, minmax(260px, 1fr)); }
+    }
+
+    @media (max-width: 700px) {
+      .kanban-grid { grid-template-columns: 1fr; }
+      .modal-card { width: 100%; }
+    }
+
+    /* ===== Visor documentos expediente V10 - vista completa interna ===== */
+    /* ===== Visor interno de documentación V12 ===== */
+    .docs-v10-overlay{
+      position:fixed; inset:0; z-index:99998; display:none; align-items:stretch; justify-content:center;
+      background:radial-gradient(circle at top left, rgba(37,99,235,.28), transparent 34%), rgba(2,6,23,.92);
+      padding:10px;
+    }
+    .docs-v10-overlay.docs-v10-open{display:flex}
+    .docs-v10-modal{
+      width:100%; height:calc(100vh - 20px); max-height:calc(100vh - 20px);
+      background:#f8fafc; border:1px solid rgba(147,197,253,.45); border-radius:26px;
+      overflow:hidden; display:flex; flex-direction:column; box-shadow:0 30px 95px rgba(0,0,0,.55);
+    }
+    .dark .docs-v10-modal{background:#020617; border-color:rgba(96,165,250,.32)}
+    .docs-v10-header{
+      background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 48%,#2563eb 100%); color:#fff;
+      padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+      border-bottom:1px solid rgba(255,255,255,.13);
+    }
+    .docs-v10-title{min-width:0; flex:1}
+    .docs-v10-title h2{font-size:18px; line-height:1.2; font-weight:900; display:flex; align-items:center; gap:8px; margin:0}
+    .docs-v10-title p{font-size:12px; color:#dbeafe; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+    .docs-v10-actions{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    .docs-v10-btn{
+      border:1px solid rgba(255,255,255,.18); color:#fff; background:rgba(255,255,255,.12); padding:9px 12px; border-radius:13px;
+      font-weight:850; font-size:12px; cursor:pointer; transition:.16s ease; display:inline-flex; align-items:center; gap:6px;
+    }
+    .docs-v10-btn:hover{background:rgba(255,255,255,.22); transform:translateY(-1px)}
+    .docs-v10-badge{padding:7px 10px; border-radius:999px; background:rgba(22,163,74,.20); border:1px solid rgba(187,247,208,.26); font-size:11px; font-weight:900; color:#dcfce7}
+    .docs-v10-body{display:grid; grid-template-columns:360px minmax(0,1fr); flex:1; min-height:0; background:#eef4ff}
+    .dark .docs-v10-body{background:#020617}
+    .docs-v10-list{border-right:1px solid #bfdbfe; background:linear-gradient(180deg,#f8fbff,#eef6ff); padding:14px; overflow:auto; min-height:0}
+    .dark .docs-v10-list{background:linear-gradient(180deg,#0b1220,#020617); border-color:#1e293b}
+    .docs-v10-search{width:100%; border:1px solid #bfdbfe; border-radius:14px; padding:11px 12px; font-size:13px; outline:none; background:#fff; color:#0f172a; margin-bottom:12px}
+    .docs-v10-search:focus{border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,.16)}
+    .dark .docs-v10-search{background:#111827; color:#e5e7eb; border-color:#334155}
+    .docs-v10-view{display:flex; flex-direction:column; min-width:0; min-height:0; background:#fff}
+    .dark .docs-v10-view{background:#0f172a}
+    .docs-v10-info{margin:12px; padding:11px 13px; border-radius:16px; border:1px solid #bfdbfe; background:#eff6ff; color:#1e3a8a; font-size:13px; flex-shrink:0}
+    .dark .docs-v10-info{background:rgba(30,58,138,.28); border-color:#1d4ed8; color:#dbeafe}
+    .docs-v10-stage{margin:0 12px 12px; border:1px solid #cbd5e1; border-radius:20px; overflow:hidden; background:#f8fafc; min-height:0; flex:1; display:flex; align-items:stretch; justify-content:center; position:relative}
+    .dark .docs-v10-stage{background:#020617; border-color:#334155}
+    .docs-v10-empty{height:100%; min-height:420px; width:100%; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:#64748b}
+    .dark .docs-v10-empty{color:#cbd5e1}
+    .docs-v10-doc-item{width:100%; text-align:left; padding:13px; border:1px solid #dbeafe; background:#fff; border-radius:16px; cursor:pointer; transition:.16s ease; margin-bottom:10px; box-shadow:0 8px 18px rgba(15,23,42,.04)}
+    .docs-v10-doc-item:hover{border-color:#60a5fa; box-shadow:0 12px 28px rgba(37,99,235,.14); transform:translateY(-1px)}
+    .dark .docs-v10-doc-item{background:#111827; border-color:#334155; color:#e5e7eb; box-shadow:none}
+    .docs-v10-doc-item.doc-item-active{border-color:#2563eb!important; background:#eff6ff!important; box-shadow:0 12px 30px rgba(37,99,235,.22)}
+    .dark .docs-v10-doc-item.doc-item-active{border-color:#60a5fa!important; background:rgba(30,58,138,.50)!important}
+    .docs-v10-frameWrap{position:relative; width:100%; height:100%; min-height:calc(100vh - 178px); background:#111827; overflow:hidden}
+    .docs-v10-frame{width:100%; height:100%; min-height:calc(100vh - 178px); border:0; background:#fff; display:block}
+    .docs-v10-toolbarBlocker{position:absolute; z-index:5; top:0; left:0; right:0; height:58px; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:auto; background:linear-gradient(135deg,rgba(15,23,42,.97),rgba(30,58,138,.95)); color:#dbeafe; font-size:12px; font-weight:900; border-bottom:1px solid rgba(147,197,253,.28)}
+    .docs-v10-imageBox{width:100%; height:100%; min-height:calc(100vh - 178px); display:flex; align-items:center; justify-content:center; overflow:auto; background:#0f172a; padding:18px}
+    .docs-v10-imageBox img{max-width:100%; max-height:100%; object-fit:contain; border-radius:14px; box-shadow:0 18px 45px rgba(0,0,0,.28)}
+    .docs-v10-textBox{width:100%; height:100%; min-height:calc(100vh - 178px); overflow:auto; background:#0f172a; color:#e5e7eb; padding:20px; font-family:Consolas,Monaco,monospace; font-size:13px; line-height:1.55; white-space:pre-wrap}
+    .docs-v10-wide .docs-v10-body{grid-template-columns:0 minmax(0,1fr)}
+    .docs-v10-wide .docs-v10-list{display:none}
+    .docs-open-btn,.btn-docs-votacion-oficial-v11{
+      display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 18px; border-radius:14px;
+      background:linear-gradient(135deg,#1d4ed8,#2563eb); color:#fff; font-weight:900; box-shadow:0 12px 24px rgba(37,99,235,.28); transition:.18s ease; border:1px solid rgba(255,255,255,.15);
+    }
+    .docs-open-btn:hover,.btn-docs-votacion-oficial-v11:hover{background:linear-gradient(135deg,#1e40af,#1d4ed8); transform:translateY(-1px)}
+    @media(max-width:900px){
+      .docs-v10-overlay{padding:0}.docs-v10-modal{height:100vh;max-height:100vh;border-radius:0}
+      .docs-v10-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.docs-v10-list{border-right:0;border-bottom:1px solid #bfdbfe;max-height:220px}.docs-v10-title h2{font-size:16px}.docs-v10-actions{width:100%}.docs-v10-btn{flex:1;justify-content:center}.docs-v10-frame,.docs-v10-frameWrap,.docs-v10-imageBox,.docs-v10-textBox{min-height:calc(100vh - 330px)}
+      .docs-v10-wide .docs-v10-body{grid-template-columns:1fr;grid-template-rows:0 1fr}.docs-v10-wide .docs-v10-list{display:none}
+    }
+
+  </style>
+</head>
+
+<body>
+  <script>
+    let USUARIO_SEGUIMIENTO = <?!= typeof usuarioSeguimientoJSON !== 'undefined' ? usuarioSeguimientoJSON : '{}' ?>;
+    const CONSULTA_DIRECTA = <?!= typeof consultaDirectaJSON !== 'undefined' ? consultaDirectaJSON : '""' ?>;
+    const MENSAJE_DIRECTO = <?!= typeof mensajeDirectoJSON !== 'undefined' ? mensajeDirectoJSON : '""' ?>;
+    const REQUIERE_LOGIN = <?!= typeof requiereLoginJSON !== 'undefined' ? requiereLoginJSON : 'false' ?>;
+  </script>
+
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="bg-white rounded-2xl p-6 shadow-soft flex items-center gap-4 border border-blue-100">
+      <div class="spinner"></div>
+      <span>Procesando...</span>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+
+  <!-- MODAL LOGIN KANBAN DESDE CORREO -->
+  <div id="modalLoginKanban" class="modal-bg" style="z-index:3500">
+    <div class="modal-card" style="width:min(520px,96vw)">
+      <div class="bg-gradient-to-r from-ogaBlue to-ogaBlue2 text-white p-5 sm:p-6 rounded-t-[22px]">
+        <h2 class="text-xl sm:text-2xl font-black">Acceso al Kanban OGA</h2>
+        <p class="text-blue-100 text-sm mt-1">Ingrese con correo y contraseña Kanban para abrir la consulta indicada. El DPI queda como método de respaldo.</p>
+      </div>
+      <div class="p-5 sm:p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">Correo institucional</label>
+          <input id="loginKanbanEmail" class="input" type="email" placeholder="correo@oga.org.gt">
+        </div>
+        <div>
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">Contraseña Kanban / DPI de respaldo</label>
+          <input id="loginKanbanDpi" class="input" type="password" autocomplete="current-password" placeholder="Contraseña Kanban o DPI registrado">
+        </div>
+        <div id="loginKanbanMsg" class="hidden text-sm rounded-xl p-3 bg-red-50 text-red-700 border border-red-200"></div>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-primary flex-1" onclick="validarLoginKanbanCorreo()">🔐 Ingresar</button>
+        </div>
+        <p class="text-xs text-slate-500 leading-relaxed">Si el enlace venía desde un correo de sugerencia, después del login se abrirá automáticamente la consulta correspondiente. La contraseña no viaja en la URL.</p>
+      </div>
+    </div>
+  </div>
+
+  <header class="bg-gradient-to-r from-ogaBlue to-ogaBlue2 text-white shadow-soft">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center text-3xl shadow-lg">📌</div>
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-black leading-tight">Seguimiento de Votaciones OGA</h1>
+            <p class="text-blue-100 text-sm mt-1">Kanban de consultas, respuestas y recordatorios de votación.</p>
+          </div>
+        </div>
+
+        <div class="bg-white/12 border border-white/20 rounded-2xl px-4 py-3 text-sm min-w-[260px]">
+          <p class="text-blue-100">Usuario autorizado</p>
+          <p class="font-black text-white" id="usuarioNombre">—</p>
+          <p class="text-blue-100 text-xs" id="usuarioCorreo">—</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+    <section class="bg-white rounded-2xl shadow-soft border border-blue-100 p-4 sm:p-5 mb-5">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-black text-slate-900">Panel de gestión</h2>
+          <p class="text-sm text-slate-500 mt-1">Filtra por reunión, arrastra tarjetas entre columnas y responde consultas desde el modal.</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+          <input id="filtroReunion" class="input sm:w-56" placeholder="Reunión, ej. 06-2026" onkeydown="if(event.key==='Enter') cargarKanban()">
+          <button class="btn btn-gray" onclick="inicializarSeguimiento()">🧩 Inicializar</button>
+          <button class="btn btn-primary" onclick="cargarKanban()">🔄 Actualizar</button>
+          <button class="btn btn-green" onclick="abrirNuevaConsulta()">➕ Nueva consulta</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="flex flex-wrap gap-2 mb-5">
+      <button id="tabBtnKanban" class="btn btn-dark" onclick="cambiarVista('kanban')">📋 Consultas Kanban</button>
+      <button id="tabBtnRecordatorios" class="btn btn-gray" onclick="cambiarVista('recordatorios')">⏰ Recordatorios</button>
+    </div>
+
+    <section id="vistaKanban">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-5">
+        <div class="bg-white rounded-2xl p-4 border border-blue-100 shadow-sm">
+          <p class="text-xs font-bold text-slate-500 uppercase">Total consultas</p>
+          <p class="text-3xl font-black text-slate-900" id="statTotal">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-blue-100 shadow-sm">
+          <p class="text-xs font-bold text-slate-500 uppercase">Recibidas</p>
+          <p class="text-3xl font-black text-blue-700" id="statRecibida">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-blue-100 shadow-sm">
+          <p class="text-xs font-bold text-slate-500 uppercase">En revisión</p>
+          <p class="text-3xl font-black text-amber-600" id="statRevision">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-blue-100 shadow-sm">
+          <p class="text-xs font-bold text-slate-500 uppercase">Cerradas</p>
+          <p class="text-3xl font-black text-green-700" id="statCerrada">0</p>
+        </div>
+      </div>
+
+      <div id="kanbanContainer" class="kanban-grid"></div>
+    </section>
+
+    <section id="vistaRecordatorios" class="hidden">
+      <div class="bg-white rounded-2xl shadow-soft border border-blue-100 p-4 sm:p-5 mb-5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-black text-slate-900">Recordatorios automáticos</h2>
+            <p class="text-sm text-slate-500 mt-1">El trigger revisa diariamente cerca de las 10:00 a. m. y envía solo si corresponde el ciclo de 48 horas.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button class="btn btn-green" onclick="abrirModalRecordatorio()">➕ Nuevo</button>
+            <button class="btn btn-primary" onclick="cargarRecordatorios()">🔄 Actualizar</button>
+            <button class="btn btn-dark" onclick="instalarTrigger()">✅ Instalar trigger</button>
+            <button class="btn btn-yellow" onclick="ejecutarRecordatoriosManual()">🚀 Ejecutar manual</button>
+            <button class="btn btn-primary" onclick="procesarColaCorreosManual()">📬 Procesar cola correos</button>
+            <button class="btn btn-dark" onclick="instalarTriggerColaCorreos()">📨 Trigger cola</button>
+            <button class="btn btn-red" onclick="eliminarTrigger()">🗑️ Eliminar trigger</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-soft border border-blue-100 overflow-hidden">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Reunión</th>
+                <th>Título</th>
+                <th>Activo</th>
+                <th>Cada</th>
+                <th>Último envío</th>
+                <th>Próximo envío</th>
+                <th>Total</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyRecordatorios">
+              <tr><td colspan="9" class="text-center text-slate-500 py-8">Cargando recordatorios...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL CONSULTA -->
+  <div id="modalConsulta" class="modal-bg">
+    <div class="modal-card">
+      <div class="bg-gradient-to-r from-ogaBlue to-ogaBlue2 text-white p-5 sm:p-6 rounded-t-[22px]">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black" id="modalConsultaTitulo">Consulta</h2>
+            <p class="text-blue-100 text-sm mt-1">Gestión de consulta previa a votación.</p>
+          </div>
+          <button class="btn bg-white/15 text-white" onclick="cerrarModalConsulta()">✖</button>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6">
+        <input type="hidden" id="consultaRowNumber">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Reunión</label>
+            <input id="consultaReunion" class="input" placeholder="Ej. 06-2026">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Registro acreditación</label>
+            <input id="consultaRegistro" class="input" placeholder="Ej. OGA-LE-000">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Tipo decisión</label>
+            <input id="consultaTipoDecision" class="input" placeholder="Ej. Ampliación / Renovación / Suspensión">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Prioridad</label>
+            <select id="consultaPrioridad" class="input">
+              <option value="BAJA">BAJA</option>
+              <option value="MEDIA" selected>MEDIA</option>
+              <option value="ALTA">ALTA</option>
+              <option value="URGENTE">URGENTE</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Usuario / solicitante</label>
+            <input id="consultaUsuario" class="input" placeholder="Nombre del solicitante">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Correo solicitante</label>
+            <input id="consultaEmail" class="input" placeholder="correo@dominio.com">
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">Consulta</label>
+          <textarea id="consultaMensaje" class="input" placeholder="Detalle de la consulta"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Respuesta oficial</label>
+            <textarea id="consultaRespuesta" class="input" placeholder="Respuesta oficial que se guardará en el Kanban y se enviará al correo del solicitante"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Comentario interno</label>
+            <textarea id="consultaComentarioInterno" class="input" placeholder="Notas internas para seguimiento"></textarea>
+          </div>
+        </div>
+
+        <div id="consultaMeta" class="mt-4 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3 hidden"></div>
+
+        <div id="hiloConsulta" class="mt-4 hidden">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-black text-slate-800">Hilo de conversación</h3>
+            <span class="text-xs text-slate-500">Público + interno OGA según permisos</span>
+          </div>
+          <div id="hiloConsultaContenido" class="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4 max-h-[360px] overflow-y-auto"></div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mt-5">
+          <button id="btnGuardarNueva" class="btn btn-green" onclick="guardarNuevaConsulta()">💾 Guardar nueva</button>
+          <button id="btnResponder" class="btn btn-primary" onclick="responderConsulta(false)">📨 Responder</button>
+          <button id="btnResponderCerrar" class="btn btn-dark" onclick="responderConsulta(true)">✅ Responder y cerrar</button>
+          <button id="btnSugerir" class="btn btn-yellow" onclick="abrirModalSugerencia()">💡 Sugerir respuesta</button>
+          <button id="btnVerDocsConsulta" class="btn btn-primary" onclick="abrirVisorDocsConsultaKanban()">🗂️ Abrir visor interno</button>
+          <button id="btnComentario" class="btn btn-yellow" onclick="agregarComentarioInterno()">📝 Comentario interno</button>
+          <button class="btn btn-gray" onclick="cerrarModalConsulta()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+
+
+
+  <!-- MODAL V12 VISOR INTERNO DESDE CONSULTA KANBAN -->
+  <div id="modalDocsConsultaKanban" class="docs-v10-overlay" aria-hidden="true">
+    <div id="docsV10ModalConsulta" class="docs-v10-modal" role="dialog" aria-modal="true" aria-labelledby="docsConsultaTitulo">
+      <div class="docs-v10-header">
+        <div class="docs-v10-title">
+          <h2 id="docsConsultaTitulo">👁️ Visor de documentos del expediente</h2>
+          <p id="docsConsultaSubtitulo">Seleccione un documento para previsualizarlo sin abrir Drive.</p>
+        </div>
+        <div class="docs-v10-actions">
+          <span class="docs-v10-badge">🔒 Sin enlaces externos</span>
+          <button type="button" class="docs-v10-btn" onclick="toggleVistaAmpliaDocsConsultaKanban()">↔ Ampliar panel interno</button>
+          <button type="button" class="docs-v10-btn" onclick="cerrarVisorDocsConsultaKanban()">✖ Cerrar</button>
+        </div>
+      </div>
+      <div class="docs-v10-body">
+        <aside class="docs-v10-list" aria-label="Lista de documentos">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-black text-slate-800 text-sm uppercase tracking-wide">Documentos</h3>
+            <span id="docsConsultaTotal" class="text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-700 font-black">0</span>
+          </div>
+          <div id="docsConsultaLista" class="space-y-2">
+            <div class="text-sm text-slate-500 italic">Cargando documentos...</div>
+          </div>
+        </aside>
+        <section class="docs-v10-view" aria-label="Vista previa del documento">
+          <div id="docsConsultaInfo" class="docs-v10-info">
+            Seleccione un documento para visualizarlo aquí. El visor bloquea botones externos y evita abrir Drive en otra pestaña.
+          </div>
+          <div id="docsConsultaViewer" class="docs-v10-stage">
+            <div class="docs-v10-empty">
+              <div>
+                <div class="text-5xl mb-3">📂</div>
+                <p class="font-bold">Sin documento seleccionado</p>
+                <p class="text-sm mt-1">Los documentos se mostrarán aquí en modo vista previa, sin descargarlos.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SUGERENCIA INTERNA ADMIN → OFICIAL -->
+  <div id="modalSugerencia" class="modal-bg">
+    <div class="modal-card" style="width:min(760px,98vw)">
+      <div class="bg-gradient-to-r from-amber-600 to-orange-500 text-white p-5 sm:p-6 rounded-t-[22px]">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black">💡 Sugerencia interna para el Oficial</h2>
+            <p class="text-amber-50 text-sm mt-1">No se enviará al Consejo. Solo quedará visible dentro de OGA.</p>
+          </div>
+          <button class="btn bg-white/15 text-white" onclick="cerrarModalSugerencia()">✖</button>
+        </div>
+      </div>
+      <div class="p-5 sm:p-6">
+        <div id="sugerenciaResumen" class="text-sm text-slate-600 bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4"></div>
+        <label class="block text-xs font-black text-slate-500 uppercase mb-1">Sugerencia de respuesta</label>
+        <textarea id="sugerenciaTexto" class="input" style="min-height:150px" placeholder="Escriba la sugerencia completa que recibirá el Oficial responsable..."></textarea>
+        <div class="mt-4 bg-red-50 border border-red-200 text-red-800 text-sm rounded-2xl p-4">
+          <b>Importante:</b> esta sugerencia es interna OGA. No cambia el estado a RESPONDIDA y no se envía al miembro del Consejo.
+        </div>
+        <div class="flex flex-wrap gap-2 mt-5">
+          <button class="btn btn-yellow" onclick="enviarSugerenciaOficial()">💡 Enviar sugerencia</button>
+          <button class="btn btn-gray" onclick="cerrarModalSugerencia()">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RECORDATORIO -->
+  <div id="modalRecordatorio" class="modal-bg">
+    <div class="modal-card">
+      <div class="bg-gradient-to-r from-ogaBlue to-ogaBlue2 text-white p-5 sm:p-6 rounded-t-[22px]">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black">Nuevo recordatorio</h2>
+            <p class="text-blue-100 text-sm mt-1">Recordatorio de voto pendiente cada 48 horas.</p>
+          </div>
+          <button class="btn bg-white/15 text-white" onclick="cerrarModalRecordatorio()">✖</button>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Reunión</label>
+            <input id="remReunion" class="input" placeholder="Ej. 06-2026">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Hora referencia</label>
+            <input id="remHora" class="input" type="number" value="10" min="0" max="23">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">Cada horas</label>
+            <input id="remCadaHoras" class="input" type="number" value="48" min="1">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-500 uppercase mb-1">CC opcional</label>
+            <input id="remCc" class="input" placeholder="correo@oga.org.gt">
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">Título</label>
+          <input id="remTitulo" class="input" placeholder="Votación Consejo OGA">
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">URL votación opcional</label>
+          <input id="remUrl" class="input" placeholder="Si se deja vacío, se genera link por votante">
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">Asunto</label>
+          <input id="remAsunto" class="input" placeholder="Recordatorio de votación pendiente">
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-xs font-black text-slate-500 uppercase mb-1">Mensaje</label>
+          <textarea id="remMensaje" class="input">Tiene una votación pendiente. Por favor ingrese al sistema y emita su voto.</textarea>
+        </div>
+
+        <div class="flex flex-wrap gap-2 mt-5">
+          <button class="btn btn-green" onclick="guardarRecordatorio()">💾 Guardar</button>
+          <button class="btn btn-gray" onclick="cerrarModalRecordatorio()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ESTADOS_KANBAN = [
+      { key: 'RECIBIDA', label: 'Recibidas', icon: '📥', dot: '#2563EB' },
+      { key: 'EN_REVISION', label: 'En revisión', icon: '🔎', dot: '#F59E0B' },
+      { key: 'RESPONDIDA', label: 'Respondidas', icon: '📨', dot: '#7C3AED' },
+      { key: 'CERRADA', label: 'Cerradas', icon: '✅', dot: '#16A34A' }
+    ];
+
+    let consultas = [];
+    let recordatorios = [];
+    let vistaActual = 'kanban';
+    let consultaActual = null;
+
+    document.addEventListener('DOMContentLoaded', function() {
+      initUsuario();
+      if (REQUIERE_LOGIN) {
+        abrirLoginKanban();
+      } else {
+        cargarKanban();
+      }
+    });
+
+    function initUsuario() {
+      const nombre = (USUARIO_SEGUIMIENTO && (USUARIO_SEGUIMIENTO.nombre || USUARIO_SEGUIMIENTO.email)) || 'Usuario autorizado';
+      const correo = (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.email) || '';
+      document.getElementById('usuarioNombre').textContent = nombre;
+      document.getElementById('usuarioCorreo').textContent = correo || 'Sesión temporal validada';
+    }
+
+    function showLoading(show) {
+      document.getElementById('loadingOverlay').style.display = show ? 'flex' : 'none';
+    }
+
+    function toast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message || '';
+      el.style.display = 'block';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.style.display = 'none', 3600);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function formatDate(value) {
+      if (!value) return '—';
+      const d = new Date(value);
+      if (isNaN(d.getTime())) return escapeHtml(value);
+      return d.toLocaleString('es-GT');
+    }
+
+    function safe(value, fallback) {
+      const v = String(value ?? '').trim();
+      return v || (fallback || '');
+    }
+
+    // Bloquea o desbloquea únicamente los datos de origen de la consulta.
+    // Estos datos vienen desde la votación/Consejo y no deben ser editados
+    // por Oficiales ni por Administradores. Solo quedan editables:
+    // Respuesta oficial y Comentario interno.
+    function bloquearCamposOrigenConsulta(bloquear) {
+      const idsTexto = [
+        'consultaReunion',
+        'consultaRegistro',
+        'consultaTipoDecision',
+        'consultaUsuario',
+        'consultaEmail',
+        'consultaMensaje'
+      ];
+
+      idsTexto.forEach(function(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+
+        el.readOnly = !!bloquear;
+        el.classList.toggle('locked-origin', !!bloquear);
+        el.setAttribute(
+          'title',
+          bloquear
+            ? 'Campo bloqueado: dato original de la consulta. No editable por Oficiales ni Administradores.'
+            : ''
+        );
+      });
+
+      const prioridad = document.getElementById('consultaPrioridad');
+      if (prioridad) {
+        prioridad.disabled = !!bloquear;
+        prioridad.classList.toggle('locked-origin', !!bloquear);
+        prioridad.setAttribute(
+          'title',
+          bloquear
+            ? 'Campo bloqueado: prioridad original de la consulta.'
+            : ''
+        );
+      }
+    }
+
+    function runServer(functionName, args, onSuccess) {
+      showLoading(true);
+
+      let runner = google.script.run
+        .withSuccessHandler(function(res) {
+          showLoading(false);
+          if (!res || res.success === false) {
+            toast((res && res.message) ? res.message : 'Ocurrió un error en el servidor.');
+            return;
+          }
+          if (onSuccess) onSuccess(res);
+        })
+        .withFailureHandler(function(err) {
+          showLoading(false);
+          toast((err && err.message) ? err.message : String(err || 'Error de conexión.'));
+        });
+
+      if (Array.isArray(args)) {
+        runner[functionName].apply(runner, args);
+      } else if (args !== undefined) {
+        runner[functionName](args);
+      } else {
+        runner[functionName]();
+      }
+    }
+
+    function cambiarVista(vista) {
+      vistaActual = vista;
+      const esKanban = vista === 'kanban';
+
+      document.getElementById('vistaKanban').classList.toggle('hidden', !esKanban);
+      document.getElementById('vistaRecordatorios').classList.toggle('hidden', esKanban);
+
+      document.getElementById('tabBtnKanban').className = esKanban ? 'btn btn-dark' : 'btn btn-gray';
+      document.getElementById('tabBtnRecordatorios').className = esKanban ? 'btn btn-gray' : 'btn btn-dark';
+
+      if (vista === 'recordatorios') cargarRecordatorios();
+    }
+
+    function inicializarSeguimiento() {
+      runServer('SEG_inicializarSeguimientoVotaciones', undefined, function(res) {
+        toast(res.message || 'Seguimiento inicializado.');
+        cargarKanban();
+      });
+    }
+
+    function cargarKanban() {
+      const reunion = safe(document.getElementById('filtroReunion').value);
+      runServer('SEG_listarConsultasKanban', reunion, function(res) {
+        consultas = Array.isArray(res.data) ? res.data : [];
+        renderKanban();
+        abrirConsultaDirectaSiAplica();
+      });
+    }
+
+    function renderKanban() {
+      const cont = document.getElementById('kanbanContainer');
+      cont.innerHTML = '';
+
+      const count = {
+        RECIBIDA: consultas.filter(x => x.estado === 'RECIBIDA').length,
+        EN_REVISION: consultas.filter(x => x.estado === 'EN_REVISION').length,
+        RESPONDIDA: consultas.filter(x => x.estado === 'RESPONDIDA').length,
+        CERRADA: consultas.filter(x => x.estado === 'CERRADA').length
+      };
+
+      document.getElementById('statTotal').textContent = consultas.length;
+      document.getElementById('statRecibida').textContent = count.RECIBIDA;
+      document.getElementById('statRevision').textContent = count.EN_REVISION;
+      document.getElementById('statCerrada').textContent = count.CERRADA;
+
+      ESTADOS_KANBAN.forEach(function(estado) {
+        const items = consultas.filter(c => c.estado === estado.key);
+        const col = document.createElement('div');
+        col.className = 'kanban-col';
+        col.dataset.estado = estado.key;
+
+        col.addEventListener('dragover', function(ev) {
+          ev.preventDefault();
+          col.classList.add('drag-over');
+        });
+
+        col.addEventListener('dragleave', function() {
+          col.classList.remove('drag-over');
+        });
+
+        col.addEventListener('drop', function(ev) {
+          ev.preventDefault();
+          col.classList.remove('drag-over');
+          const rowNumber = ev.dataTransfer.getData('rowNumber');
+          if (rowNumber) moverConsulta(rowNumber, estado.key);
+        });
+
+        col.innerHTML = `
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-black text-slate-900 flex items-center gap-2">
+              <span>${estado.icon}</span>
+              <span>${estado.label}</span>
+            </h3>
+            <span class="bg-white text-blue-800 rounded-full px-3 py-1 text-xs font-black border border-blue-100">${items.length}</span>
+          </div>
+        `;
+
+        if (!items.length) {
+          const empty = document.createElement('div');
+          empty.className = 'border-2 border-dashed border-blue-200 rounded-2xl p-6 text-center text-sm text-slate-500 bg-white/55';
+          empty.innerHTML = 'Sin consultas';
+          col.appendChild(empty);
+        }
+
+        items.forEach(function(c) {
+          col.appendChild(crearCardConsulta(c, estado));
+        });
+
+        cont.appendChild(col);
+      });
+    }
+
+    function crearCardConsulta(c, estado) {
+      const card = document.createElement('article');
+      card.className = 'kanban-card';
+      card.draggable = true;
+      card.dataset.rowNumber = c.rowNumber;
+      card.dataset.consultaId = c.consultaId || '';
+
+      card.addEventListener('dragstart', function(ev) {
+        ev.dataTransfer.setData('rowNumber', c.rowNumber);
+      });
+
+      card.addEventListener('click', function() {
+        abrirConsultaExistente(c);
+      });
+
+      const msg = safe(c.mensaje, 'Sin mensaje');
+      const respuesta = safe(c.respuesta);
+      const comentario = safe(c.comentarioInterno);
+
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-2 mb-2">
+          <div>
+            <p class="font-black text-slate-900 text-sm leading-tight">${escapeHtml(c.registro || 'Sin registro')}</p>
+            <p class="text-xs text-slate-500 mt-1">${escapeHtml(c.tipoDecision || 'Sin tipo de decisión')}</p>
+          </div>
+          <span class="badge ${escapeHtml(c.prioridad || 'MEDIA')}">${escapeHtml(c.prioridad || 'MEDIA')}</span>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs text-slate-500 mb-2">
+          <span class="estado-dot" style="background:${estado.dot}"></span>
+          <span>${escapeHtml(c.reunion || '')}</span>
+          <span>•</span>
+          <span>${escapeHtml(c.usuario || 'Usuario')}</span>
+        </div>
+
+        <p class="text-sm text-slate-700 leading-snug mb-3">${escapeHtml(msg.length > 150 ? msg.slice(0, 150) + '...' : msg)}</p>
+
+        <div class="flex flex-wrap gap-2 text-[11px]">
+          ${respuesta ? '<span class="badge" style="background:#DCFCE7;color:#166534">Respondida</span>' : ''}
+          ${comentario ? '<span class="badge" style="background:#EDE9FE;color:#5B21B6">Con nota interna</span>' : ''}
+          ${Number(c.cantidadSugerencias || 0) > 0 ? '<span class="badge" style="background:#FFEDD5;color:#9A3412">💡 '+escapeHtml(c.cantidadSugerencias)+' sugerencia(s)</span>' : ''}
+          ${c.cerrado ? '<span class="badge" style="background:#E2E8F0;color:#334155">Cerrada</span>' : ''}
+        </div>
+
+        <p class="text-[11px] text-slate-400 mt-3">Actualizado: ${formatDate(c.ultimaActualizacion || c.timestamp)}</p>
+      `;
+
+      return card;
+    }
+
+    function moverConsulta(rowNumber, estado) {
+      runServer('SEG_actualizarEstadoConsulta', [Number(rowNumber), estado], function(res) {
+        toast(res.message || 'Estado actualizado.');
+        cargarKanban();
+      });
+    }
+
+    function abrirNuevaConsulta() {
+      consultaActual = null;
+      document.getElementById('modalConsultaTitulo').textContent = 'Nueva consulta';
+      document.getElementById('consultaRowNumber').value = '';
+      document.getElementById('consultaReunion').value = document.getElementById('filtroReunion').value || '';
+      document.getElementById('consultaRegistro').value = '';
+      document.getElementById('consultaTipoDecision').value = '';
+      document.getElementById('consultaPrioridad').value = 'MEDIA';
+      document.getElementById('consultaUsuario').value = (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || '';
+      document.getElementById('consultaEmail').value = (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.email) || '';
+      document.getElementById('consultaMensaje').value = '';
+      document.getElementById('consultaRespuesta').value = '';
+      document.getElementById('consultaComentarioInterno').value = '';
+      bloquearCamposOrigenConsulta(false);
+      document.getElementById('consultaMeta').classList.add('hidden');
+
+      document.getElementById('btnGuardarNueva').style.display = 'inline-flex';
+      document.getElementById('btnResponder').style.display = 'none';
+      document.getElementById('btnResponderCerrar').style.display = 'none';
+      document.getElementById('btnComentario').style.display = 'none';
+      document.getElementById('btnSugerir').style.display = 'none';
+      document.getElementById('btnVerDocsConsulta').style.display = 'none';
+
+      abrirModal('modalConsulta');
+    }
+
+    function abrirConsultaExistente(c) {
+      consultaActual = c;
+      document.getElementById('modalConsultaTitulo').textContent = 'Consulta: ' + (c.registro || 'Sin registro');
+      document.getElementById('consultaRowNumber').value = c.rowNumber;
+      document.getElementById('consultaReunion').value = c.reunion || '';
+      document.getElementById('consultaRegistro').value = c.registro || '';
+      document.getElementById('consultaTipoDecision').value = c.tipoDecision || '';
+      document.getElementById('consultaPrioridad').value = c.prioridad || 'MEDIA';
+      document.getElementById('consultaUsuario').value = c.usuario || '';
+      document.getElementById('consultaEmail').value = c.email || '';
+      document.getElementById('consultaMensaje').value = c.mensaje || '';
+      document.getElementById('consultaRespuesta').value = c.respuesta || '';
+      document.getElementById('consultaComentarioInterno').value = '';
+      bloquearCamposOrigenConsulta(true);
+
+      const meta = document.getElementById('consultaMeta');
+      meta.classList.remove('hidden');
+      meta.innerHTML = `
+        <b>Estado:</b> ${escapeHtml(c.estado || 'RECIBIDA')} &nbsp; | &nbsp;
+        <b>Responsable:</b> ${escapeHtml(c.responsable || 'Estefani Ajuchan')} &nbsp; | &nbsp;
+        <b>Correo destino:</b> ${escapeHtml(c.email || 'Sin correo')}<br>
+        <b>Creada:</b> ${formatDate(c.timestamp)} &nbsp; | &nbsp;
+        <b>Última actualización:</b> ${formatDate(c.ultimaActualizacion)}
+        ${c.comentarioInterno ? '<hr class="my-2"><b>Comentarios internos:</b><br><pre class="whitespace-pre-wrap font-sans mt-1">' + escapeHtml(c.comentarioInterno) + '</pre>' : ''}
+      `;
+
+      document.getElementById('btnGuardarNueva').style.display = 'none';
+      document.getElementById('btnResponder').style.display = 'inline-flex';
+      document.getElementById('btnResponderCerrar').style.display = 'inline-flex';
+      document.getElementById('btnComentario').style.display = 'inline-flex';
+      document.getElementById('btnSugerir').style.display = puedeSugerirConsulta(c) ? 'inline-flex' : 'none';
+      document.getElementById('btnVerDocsConsulta').style.display = (c.reunion && c.registro) ? 'inline-flex' : 'none';
+
+      renderHiloConsulta(c);
+      abrirModal('modalConsulta');
+    }
+
+    function guardarNuevaConsulta() {
+      const payload = {
+        reunion: safe(document.getElementById('consultaReunion').value),
+        registro: safe(document.getElementById('consultaRegistro').value),
+        tipoDecision: safe(document.getElementById('consultaTipoDecision').value),
+        prioridad: safe(document.getElementById('consultaPrioridad').value, 'MEDIA'),
+        usuario: safe(document.getElementById('consultaUsuario').value, 'Usuario seguimiento'),
+        rol: 'Seguimiento',
+        email: safe(document.getElementById('consultaEmail').value),
+        mensaje: safe(document.getElementById('consultaMensaje').value),
+        tipo: 'Pregunta',
+        responsable: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || 'Estefani Ajuchan'
+      };
+
+      if (!payload.reunion || !payload.registro || !payload.mensaje) {
+        toast('Debe completar reunión, registro y consulta.');
+        return;
+      }
+
+      runServer('SEG_crearConsultaKanban', payload, function(res) {
+        toast(res.message || 'Consulta registrada.');
+        cerrarModalConsulta();
+        cargarKanban();
+      });
+    }
+
+function responderConsulta(cerrar) {
+      const rowNumber = Number(document.getElementById('consultaRowNumber').value);
+      const respuesta = safe(document.getElementById('consultaRespuesta').value);
+      const correo = safe(document.getElementById('consultaEmail').value);
+
+      if (!rowNumber) {
+        toast('Debe abrir una consulta existente.');
+        return;
+      }
+
+      if (!respuesta) {
+        toast('Debe escribir una respuesta oficial antes de enviar.');
+        document.getElementById('consultaRespuesta').focus();
+        return;
+      }
+
+      if (!correo) {
+        toast('Esta consulta no tiene correo registrado. No se puede enviar respuesta.');
+        return;
+      }
+
+      const payload = {
+        rowNumber: rowNumber,
+        consultaId: consultaActual ? consultaActual.consultaId : '',
+        respuesta: respuesta,
+        cerrar: cerrar === true,
+        autorNombre: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || 'Usuario OGA',
+        autorEmail: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.email) || '',
+        autorRol: esAdminActual() ? 'ADMINISTRADOR' : 'OFICIAL'
+      };
+
+      runServer('SEG_responderConsultaKanban', payload, function(res) {
+        toast(res.message || 'Respuesta guardada y enviada correctamente.');
+        cerrarModalConsulta();
+        cargarKanban();
+      });
+    }
+
+    function agregarComentarioInterno() {
+      const rowNumber = Number(document.getElementById('consultaRowNumber').value);
+      const comentario = safe(document.getElementById('consultaComentarioInterno').value);
+
+      if (!rowNumber) {
+        toast('Debe abrir una consulta existente.');
+        return;
+      }
+
+      if (!comentario) {
+        toast('Debe ingresar un comentario interno.');
+        return;
+      }
+
+      runServer('SEG_agregarComentarioInternoKanban', {
+        rowNumber: rowNumber,
+        comentario: comentario,
+        autorNombre: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || 'Usuario OGA',
+        autorEmail: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.email) || ''
+      }, function(res) {
+        toast(res.message || 'Comentario agregado.');
+        document.getElementById('consultaComentarioInterno').value = '';
+        cerrarModalConsulta();
+        cargarKanban();
+      });
+    }
+
+
+
+    // ===== VISOR DOCUMENTOS DESDE CONSULTA KANBAN V10 =====
+    let docsConsultaActuales = [];
+
+    function abrirVisorDocsConsultaKanban() {
+      const c = consultaActual || {};
+      const payload = {
+        reunion: c.reunion || safe(document.getElementById('consultaReunion').value),
+        registro: c.registro || safe(document.getElementById('consultaRegistro').value),
+        tipoDecision: c.tipoDecision || safe(document.getElementById('consultaTipoDecision').value),
+        consultaId: c.consultaId || ''
+      };
+
+      if (!payload.reunion || !payload.registro) { toast('La consulta debe tener reunión y registro para buscar documentos.'); return; }
+
+      docsConsultaActuales = [];
+      const modal = document.getElementById('modalDocsConsultaKanban');
+      const box = document.getElementById('docsV10ModalConsulta');
+      if (box) box.classList.remove('docs-v10-wide');
+      if (modal) { modal.classList.add('docs-v10-open'); modal.setAttribute('aria-hidden','false'); }
+      document.body.style.overflow = 'hidden';
+
+      const subtitulo = document.getElementById('docsConsultaSubtitulo');
+      const lista = document.getElementById('docsConsultaLista');
+      const total = document.getElementById('docsConsultaTotal');
+      const info = document.getElementById('docsConsultaInfo');
+      const viewer = document.getElementById('docsConsultaViewer');
+
+      if (subtitulo) subtitulo.textContent = payload.registro + ' · ' + (payload.tipoDecision || 'Sin tipo de decisión');
+      if (total) total.textContent = '0';
+      if (lista) lista.innerHTML = '<div class="text-sm text-slate-500 flex items-center gap-2"><span class="loading-spinner"></span><span>Cargando documentos...</span></div>';
+      if (info) info.innerHTML = '<b>Expediente:</b> ' + escapeHtml(payload.registro) + ' &nbsp; | &nbsp; <b>Tipo:</b> ' + escapeHtml(payload.tipoDecision || '—') + '<br><span class="text-xs opacity-80">Vista completa interna: use “Vista amplia” para ocultar la lista y revisar el documento con más espacio.</span>';
+      if (viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="loading-spinner mx-auto mb-3"></div><p class="font-bold">Preparando visor...</p><p class="text-sm mt-1">Se están buscando los documentos vinculados a la decisión.</p></div></div>';
+
+      runServer('obtenerDocumentosDecisionPorConsulta', payload, function(res) {
+        if (!res || res.success === false) {
+          const msg = (res && res.message) ? res.message : 'No fue posible cargar los documentos.';
+          if (lista) lista.innerHTML = '<div class="p-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">' + escapeHtml(msg) + '</div>';
+          if (viewer) viewer.innerHTML = '<div class="docs-v10-empty text-red-600"><div><div class="text-5xl mb-3">⚠️</div><p class="font-bold">No se pudieron cargar los documentos</p><p class="text-sm mt-1">' + escapeHtml(msg) + '</p></div></div>';
+          return;
+        }
+
+        docsConsultaActuales = Array.isArray(res.data) ? res.data : [];
+        renderListaDocsConsultaKanban_(docsConsultaActuales, res);
+        if (docsConsultaActuales.length) visualizarDocConsultaKanban_(0);
+        else if (viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="text-5xl mb-3">📭</div><p class="font-bold">Sin documentos visualizables</p><p class="text-sm mt-1">Revise que la consulta tenga carpeta o enlaces válidos y permisos de lectura.</p></div></div>';
+      });
+    }
+
+    function renderListaDocsConsultaKanban_(docs, res) {
+      const lista = document.getElementById('docsConsultaLista');
+      const total = document.getElementById('docsConsultaTotal');
+      if (total) total.textContent = String(docs.length || 0);
+      if (!lista) return;
+      if (!docs.length) {
+        let extra = '';
+        if (res && Array.isArray(res.errores) && res.errores.length) extra = '<div class="mt-3 text-xs text-red-600">' + res.errores.map(escapeHtml).join('<br>') + '</div>';
+        lista.innerHTML = '<div class="p-3 rounded-xl bg-yellow-50 text-yellow-800 text-sm border border-yellow-200">No se encontraron documentos para previsualizar.' + extra + '</div>';
+        return;
+      }
+      lista.innerHTML = docs.map(function(doc, i) {
+        return '<button type="button" id="docConsultaItem_' + i + '" onclick="visualizarDocConsultaKanban_(' + i + ')" class="docs-v10-doc-item">' +
+          '<div class="flex items-start gap-3">' +
+            '<div class="text-2xl">' + escapeHtml(doc.icono || '📄') + '</div>' +
+            '<div class="min-w-0 flex-1">' +
+              '<p class="font-bold text-sm text-slate-900 truncate" title="' + escapeHtml(doc.nombre || '') + '">' + escapeHtml(doc.nombre || 'Sin nombre') + '</p>' +
+              '<p class="text-xs text-slate-500 mt-1">' + escapeHtml(doc.tipo || 'Archivo') + ' · ' + escapeHtml(doc.actualizadoTexto || 'Sin fecha') + '</p>' +
+              (doc.origen ? '<p class="text-[11px] text-blue-600 mt-1 truncate">📁 ' + escapeHtml(doc.origen) + '</p>' : '') +
+            '</div>' + '</div>' + '</button>';
+      }).join('');
+    }
+
+    let docsConsultaObjectUrl = '';
+    function limpiarObjectUrlDocsConsulta_() { if (docsConsultaObjectUrl) { try { URL.revokeObjectURL(docsConsultaObjectUrl); } catch(e) {} docsConsultaObjectUrl = ''; } }
+    function crearBlobUrlDocsConsulta_(base64, mime) {
+      const byteCharacters = atob(String(base64 || ''));
+      const sliceSize = 1024;
+      const byteArrays = [];
+      for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
+        const slice = byteCharacters.slice(offset, offset + sliceSize);
+        const byteNumbers = new Array(slice.length);
+        for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
+        byteArrays.push(new Uint8Array(byteNumbers));
+      }
+      const blob = new Blob(byteArrays, { type: mime || 'application/octet-stream' });
+      docsConsultaObjectUrl = URL.createObjectURL(blob);
+      return docsConsultaObjectUrl;
+    }
+    function visualizarDocConsultaKanban_(i) {
+      const doc = docsConsultaActual[i];
+      const viewer = document.getElementById('docsConsultaViewer');
+      const info = document.getElementById('docsConsultaInfo');
+      if (!doc || !viewer) return;
+      limpiarObjectUrlDocsConsulta_();
+      document.querySelectorAll('[id^="docConsultaItem_"]').forEach(function(el) { el.classList.remove('doc-item-active'); });
+      const active = document.getElementById('docConsultaItem_' + i);
+      if (active) active.classList.add('doc-item-active');
+      if (info) info.innerHTML = '<b>' + escapeHtml(doc.icono || '📄') + ' ' + escapeHtml(doc.nombre || 'Documento') + '</b><br><span class="text-xs opacity-80">' + escapeHtml(doc.tipo || 'Archivo') + ' · Actualizado: ' + escapeHtml(doc.actualizadoTexto || '—') + '</span>';
+      viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="spinner mx-auto mb-3"></div><p class="font-bold">Cargando documento en visor interno...</p></div></div>';
+      runServer('obtenerDocumentoDecisionContenido', { id: doc.id, mimeType: doc.mimeType, nombre: doc.nombre }, function(res) {
+        if (!res || res.success === false) { viewer.innerHTML = '<div class="docs-v10-empty text-red-600"><div><div class="text-5xl mb-3">⚠️</div><p class="font-bold">No se pudo renderizar</p><p class="text-sm mt-1">' + escapeHtml(res && res.message ? res.message : 'Error desconocido') + '</p></div></div>'; return; }
+        const modo = String(res.mode || '').toLowerCase();
+        if (modo === 'pdf' && res.base64) { const url = crearBlobUrlDocsConsulta_(res.base64, 'application/pdf'); viewer.innerHTML = '<div class="docs-v10-frameWrap"><iframe class="docs-v10-frame" src="' + escapeHtml(url) + '#toolbar=0&navpanes=0&scrollbar=1" sandbox="allow-scripts allow-same-origin"></iframe></div>'; }
+        else if (modo === 'image' && res.base64) { const url = crearBlobUrlDocsConsulta_(res.base64, res.mimeType || 'image/png'); viewer.innerHTML = '<div class="docs-v10-imageBox"><img src="' + escapeHtml(url) + '" alt="' + escapeHtml(doc.nombre || 'Documento') + '"></div>'; }
+        else if (modo === 'text') { viewer.innerHTML = '<pre class="docs-v10-textBox">' + escapeHtml(res.texto || '') + '</pre>'; }
+        else { const preview = res.previewUrl || doc.previewUrl || ''; viewer.innerHTML = '<div class="docs-v10-frameWrap"><div class="docs-v10-toolbarBlocker">🔒 Controles externos bloqueados · Vista interna OGA</div><iframe class="docs-v10-frame" src="' + escapeHtml(preview) + '" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms"></iframe></div>'; }
+      });
+    }
+
+    function toggleVistaAmpliaDocsConsultaKanban() {
+      const box = document.getElementById('docsV10ModalConsulta');
+      if (box) box.classList.toggle('docs-v10-wide');
+    }
+
+    function cerrarVisorDocsConsultaKanban() {
+      const modal = document.getElementById('modalDocsConsultaKanban');
+      const viewer = document.getElementById('docsConsultaViewer');
+      limpiarObjectUrlDocsConsulta_();
+      if (viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="text-5xl mb-3">🗂️</div><p class="font-bold">Sin documento seleccionado</p><p class="text-sm mt-1">Los documentos se mostrarán aquí sin abrir Drive.</p></div></div>';
+      if (modal) { modal.classList.remove('docs-v10-open'); modal.setAttribute('aria-hidden','true'); }
+      document.body.style.overflow = '';
+      docsConsultaActuales = [];
+    }
+
+    function abrirModal(id) {
+      document.getElementById(id).style.display = 'flex';
+    }
+
+    function cerrarModalConsulta() {
+      document.getElementById('modalConsulta').style.display = 'none';
+    }
+
+    function abrirModalRecordatorio() {
+      document.getElementById('remReunion').value = document.getElementById('filtroReunion').value || '';
+      document.getElementById('remHora').value = 10;
+      document.getElementById('remCadaHoras').value = 48;
+      document.getElementById('remCc').value = '';
+      document.getElementById('remTitulo').value = '';
+      document.getElementById('remUrl').value = '';
+      document.getElementById('remAsunto').value = '';
+      document.getElementById('remMensaje').value = 'Tiene una votación pendiente. Por favor ingrese al sistema y emita su voto.';
+      abrirModal('modalRecordatorio');
+    }
+
+    function cerrarModalRecordatorio() {
+      document.getElementById('modalRecordatorio').style.display = 'none';
+    }
+
+    function cargarRecordatorios() {
+      runServer('SEG_listarRecordatoriosVotacion', undefined, function(res) {
+        recordatorios = Array.isArray(res.data) ? res.data : [];
+        renderRecordatorios();
+      });
+    }
+
+    function renderRecordatorios() {
+      const tbody = document.getElementById('tbodyRecordatorios');
+
+      if (!recordatorios.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-slate-500 py-8">No hay recordatorios registrados.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = recordatorios.map(function(r) {
+        return `
+          <tr>
+            <td><b>${escapeHtml(r.id)}</b></td>
+            <td>${escapeHtml(r.reunion)}</td>
+            <td>${escapeHtml(r.titulo)}</td>
+            <td>${r.activo ? '<span class="badge" style="background:#DCFCE7;color:#166534">Activo</span>' : '<span class="badge" style="background:#FEE2E2;color:#991B1B">Pausado</span>'}</td>
+            <td>${escapeHtml(r.cadaHoras)} h</td>
+            <td>${formatDate(r.ultimoEnvio)}</td>
+            <td>${formatDate(r.proximoEnvio)}</td>
+            <td><b>${escapeHtml(r.totalEnviados)}</b></td>
+            <td>
+              <button class="btn ${r.activo ? 'btn-red' : 'btn-green'}" onclick="toggleRecordatorio(${r.rowNumber}, ${!r.activo})">
+                ${r.activo ? 'Pausar' : 'Activar'}
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function guardarRecordatorio() {
+      const payload = {
+        reunion: safe(document.getElementById('remReunion').value),
+        titulo: safe(document.getElementById('remTitulo').value),
+        url: safe(document.getElementById('remUrl').value),
+        asunto: safe(document.getElementById('remAsunto').value),
+        mensaje: safe(document.getElementById('remMensaje').value),
+        cadaHoras: Number(document.getElementById('remCadaHoras').value || 48),
+        horaReferencia: Number(document.getElementById('remHora').value || 10),
+        cc: safe(document.getElementById('remCc').value)
+      };
+
+      if (!payload.reunion) {
+        toast('Debe ingresar la reunión del recordatorio.');
+        return;
+      }
+
+      runServer('SEG_crearRecordatorioVotacion', payload, function(res) {
+        toast(res.message || 'Recordatorio creado.');
+        cerrarModalRecordatorio();
+        cargarRecordatorios();
+      });
+    }
+
+    function toggleRecordatorio(rowNumber, activo) {
+      runServer('SEG_cambiarEstadoRecordatorio', [Number(rowNumber), activo], function(res) {
+        toast(res.message || 'Recordatorio actualizado.');
+        cargarRecordatorios();
+      });
+    }
+
+    function instalarTrigger() {
+      runServer('SEG_instalarTriggerRecordatorios48h', undefined, function(res) {
+        toast(res.message || 'Trigger instalado.');
+      });
+    }
+
+    function eliminarTrigger() {
+      if (!confirm('¿Eliminar el trigger de recordatorios automáticos?')) return;
+      runServer('SEG_eliminarTriggerRecordatorios48h', undefined, function(res) {
+        toast(res.message || 'Trigger eliminado.');
+      });
+    }
+
+    function ejecutarRecordatoriosManual() {
+      if (!confirm('Esto ejecutará manualmente la revisión de recordatorios. ¿Continuar?')) return;
+      runServer('SEG_ejecutarRecordatoriosManual', undefined, function(res) {
+        toast(res.message || 'Ejecución manual finalizada.');
+        cargarRecordatorios();
+      });
+    }
+
+
+
+    function adminsKanban() {
+      return ['carchila@oga.org.gt','eajuchan@oga.org.gt','jalvarado@oga.org.gt','jalvarado.oga@gmail.com','info@oga.org.gt'];
+    }
+
+    function emailActual() {
+      return String((USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.email) || '').trim().toLowerCase();
+    }
+
+    function esAdminActual() {
+      return adminsKanban().indexOf(emailActual()) !== -1;
+    }
+
+    function puedeSugerirConsulta(c) {
+      if (!c || c.cerrado || c.estado === 'CERRADA') return false;
+      if (!esAdminActual()) return false;
+      const responsable = String(c.responsableEmail || '').trim().toLowerCase();
+      return !responsable || responsable !== emailActual();
+    }
+
+    function renderHiloConsulta(c) {
+      const box = document.getElementById('hiloConsulta');
+      const cont = document.getElementById('hiloConsultaContenido');
+      if (!box || !cont) return;
+      box.classList.remove('hidden');
+      const hilo = Array.isArray(c.hilo) ? c.hilo : [];
+      if (!hilo.length) {
+        cont.innerHTML = '<p class="text-sm text-slate-500 italic">No hay mensajes en el hilo.</p>';
+        return;
+      }
+      cont.innerHTML = hilo.map(function(m) {
+        const esInterna = String(m.visibilidad || '') === 'INTERNA_OGA';
+        const esSugerencia = String(m.tipoMensaje || '') === 'SUGERENCIA_ADMIN';
+        const highlight = MENSAJE_DIRECTO && m.mensajeId === MENSAJE_DIRECTO;
+        const clase = esSugerencia
+          ? 'bg-amber-50 border-amber-300 text-amber-950'
+          : esInterna
+            ? 'bg-violet-50 border-violet-200 text-violet-950'
+            : 'bg-white border-slate-200 text-slate-800';
+        return `
+          <div id="msg_${escapeHtml(m.mensajeId)}" class="border ${clase} rounded-2xl p-4 ${highlight ? 'ring-4 ring-amber-300' : ''}">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2">
+              <div class="font-black text-sm">
+                ${esSugerencia ? '💡 Nueva sugerencia administrativa' : escapeHtml(m.tipoMensaje || 'MENSAJE')}
+              </div>
+              <div class="text-xs opacity-75">${formatDate(m.timestamp)}</div>
+            </div>
+            <div class="text-xs opacity-80 mb-2">${escapeHtml(m.autor || 'OGA')} · ${escapeHtml(m.autorRol || '')} ${esInterna ? '· Solo visible para OGA' : ''}</div>
+            <div class="text-sm whitespace-pre-wrap leading-relaxed">${escapeHtml(m.mensaje || '')}</div>
+            ${esSugerencia ? '<button class="btn btn-yellow mt-3" onclick="usarSugerenciaComoBorrador(\'' + escapeHtml(m.mensajeId) + '\')">✍️ Usar como borrador</button>' : ''}
+          </div>
+        `;
+      }).join('');
+      setTimeout(function() {
+        if (MENSAJE_DIRECTO) {
+          const el = document.getElementById('msg_' + MENSAJE_DIRECTO);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(function(){ el.classList.remove('ring-4','ring-amber-300'); }, 5500);
+          }
+        } else {
+          cont.scrollTop = cont.scrollHeight;
+        }
+      }, 250);
+    }
+
+    function usarSugerenciaComoBorrador(mensajeId) {
+      if (!consultaActual || !Array.isArray(consultaActual.hilo)) return;
+      const msg = consultaActual.hilo.find(function(m) { return m.mensajeId === mensajeId; });
+      if (!msg) return;
+      const textarea = document.getElementById('consultaRespuesta');
+      textarea.value = msg.mensaje || '';
+      textarea.focus();
+      toast('Sugerencia copiada como borrador. Puede editarla antes de responder.');
+      google.script.run.SEG_registrarUsoSugerenciaBorrador({
+        consultaId: consultaActual.consultaId,
+        mensajeId: mensajeId,
+        usuarioEmail: emailActual()
+      });
+    }
+
+    function abrirModalSugerencia() {
+      if (!consultaActual) {
+        toast('Debe abrir una consulta primero.');
+        return;
+      }
+      if (!puedeSugerirConsulta(consultaActual)) {
+        toast('Esta acción solo está disponible para Administradores cuando corresponda.');
+        return;
+      }
+      document.getElementById('sugerenciaTexto').value = '';
+      document.getElementById('sugerenciaResumen').innerHTML = `
+        <b>Consulta:</b> ${escapeHtml(consultaActual.consultaId || '')}<br>
+        <b>Registro:</b> ${escapeHtml(consultaActual.registro || '')}<br>
+        <b>Reunión:</b> ${escapeHtml(consultaActual.reunion || '')}<br>
+        <b>Tipo decisión:</b> ${escapeHtml(consultaActual.tipoDecision || '')}<br>
+        <b>Oficial responsable:</b> ${escapeHtml(consultaActual.responsable || 'Sin responsable')} (${escapeHtml(consultaActual.responsableEmail || 'sin correo')})<hr class="my-2">
+        <b>Consulta original:</b><br>${escapeHtml(consultaActual.mensaje || '')}
+      `;
+      abrirModal('modalSugerencia');
+    }
+
+    function cerrarModalSugerencia() {
+      document.getElementById('modalSugerencia').style.display = 'none';
+    }
+
+    function enviarSugerenciaOficial() {
+      if (!consultaActual) return;
+      const sugerencia = safe(document.getElementById('sugerenciaTexto').value);
+      if (!sugerencia) {
+        toast('Debe escribir la sugerencia para el Oficial.');
+        document.getElementById('sugerenciaTexto').focus();
+        return;
+      }
+      runServer('SEG_sugerirRespuestaConsulta', {
+        rowNumber: consultaActual.rowNumber,
+        consultaId: consultaActual.consultaId,
+        sugerencia: sugerencia,
+        autorNombre: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || 'Administrador OGA',
+        autorEmail: emailActual()
+      }, function(res) {
+        toast(res.message || 'Sugerencia enviada al Oficial.');
+        cerrarModalSugerencia();
+        cerrarModalConsulta();
+        cargarKanban();
+      });
+    }
+
+    let __consultaDirectaAbierta = false;
+    function abrirConsultaDirectaSiAplica() {
+      if (__consultaDirectaAbierta || !CONSULTA_DIRECTA) return;
+      const c = consultas.find(function(x) { return x.consultaId === CONSULTA_DIRECTA || x.id === CONSULTA_DIRECTA; });
+      if (!c) return;
+      __consultaDirectaAbierta = true;
+      setTimeout(function(){ abrirConsultaExistente(c); }, 250);
+    }
+
+    function abrirLoginKanban() {
+      const modal = document.getElementById('modalLoginKanban');
+      if (modal) modal.style.display = 'flex';
+      const msg = document.getElementById('loginKanbanMsg');
+      if (msg) msg.classList.add('hidden');
+    }
+
+    function validarLoginKanbanCorreo() {
+      const email = safe(document.getElementById('loginKanbanEmail').value);
+      const clave = safe(document.getElementById('loginKanbanDpi').value);
+      const msg = document.getElementById('loginKanbanMsg');
+      if (!email || !clave) {
+        msg.textContent = 'Debe ingresar correo y contraseña Kanban. También puede ingresar DPI como respaldo.';
+        msg.classList.remove('hidden');
+        return;
+      }
+      showLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            showLoading(false);
+            // V4: No redirige. En Apps Script la navegación del iframe puede dejar la página en blanco.
+            // Se crea la sesión en CacheService y se abre el Kanban en esta misma pantalla.
+            USUARIO_SEGUIMIENTO = res.usuario || {
+              email: email,
+              nombre: email,
+              rol: 'OFICIAL',
+              origen: 'USUARIOS_KANBAN'
+            };
+            const modal = document.getElementById('modalLoginKanban');
+            if (modal) modal.style.display = 'none';
+            if (msg) msg.classList.add('hidden');
+            initUsuario();
+            cargarKanban();
+            return;
+          }
+
+          if (/^\d{13,20}$/.test(clave)) {
+            validarLoginKanbanCorreoConDpi_(email, clave);
+            return;
+          }
+
+          showLoading(false);
+          msg.textContent = (res && res.message) ? res.message : 'Contraseña incorrecta o usuario sin configuración.';
+          msg.classList.remove('hidden');
+        })
+        .withFailureHandler(function(err) {
+          if (/^\d{13,20}$/.test(clave)) {
+            validarLoginKanbanCorreoConDpi_(email, clave);
+            return;
+          }
+          showLoading(false);
+          msg.textContent = 'No se pudo validar contraseña Kanban. Verifique que SEG_loginUsuarioKanbanConPassword esté instalado. Detalle: ' + ((err && err.message) ? err.message : 'Error desconocido.');
+          msg.classList.remove('hidden');
+        })
+        .SEG_loginUsuarioKanbanConPassword({ email: email, password: clave });
+    }
+
+    function validarLoginKanbanCorreoConDpi_(email, dpi) {
+      const msg = document.getElementById('loginKanbanMsg');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          showLoading(false);
+          if (!res || !res.success) {
+            msg.textContent = (res && res.message) ? res.message : 'Acceso no autorizado.';
+            msg.classList.remove('hidden');
+            return;
+          }
+          USUARIO_SEGUIMIENTO = (res && res.usuario) ? res.usuario : { email: email, nombre: email, rol: 'OGA', origen: 'DPI_RESPALDO' };
+          const modal = document.getElementById('modalLoginKanban');
+          if (modal) modal.style.display = 'none';
+          initUsuario();
+          cargarKanban();
+        })
+        .withFailureHandler(function(err) {
+          showLoading(false);
+          msg.textContent = (err && err.message) ? err.message : 'Error validando acceso.';
+          msg.classList.remove('hidden');
+        })
+        .SEG_validarAccesoPanelSeguimiento({ email: email, dpi: dpi });
+    }
+
+    function normalizarUrlKanban_(url) {
+      url = String(url || '').trim();
+
+      if (!url) {
+        return '?page=seguimientoVotaciones';
+      }
+
+      // Si por error viene CAMBIAR_URL_WEBAPP_AQUI?page=..., se conserva solo el query.
+      if (url.indexOf('CAMBIAR_URL') !== -1 && url.indexOf('?page=seguimientoVotaciones') !== -1) {
+        return url.substring(url.indexOf('?page=seguimientoVotaciones'));
+      }
+
+      // URL absoluta válida del WebApp.
+      if (url.indexOf('https://script.google.com/macros/s/') === 0 && url.indexOf('/exec') !== -1) {
+        return url;
+      }
+
+      // URL relativa. Es la forma preferida dentro de Apps Script.
+      if (url.charAt(0) === '?') {
+        return url;
+      }
+
+      // Si viene texto con el query dentro, extraerlo para evitar Google Drive/404.
+      const idx = url.indexOf('?page=seguimientoVotaciones');
+      if (idx !== -1) {
+        return url.substring(idx);
+      }
+
+      return url;
+    }
+
+    function navegarTopKanban_(url) {
+      // HtmlService corre dentro de un iframe. window.location.href puede navegar solo
+      // el iframe y dejar la WebApp en blanco. _top fuerza la navegación completa.
+      try {
+        window.open(url, '_top');
+        return;
+      } catch (e1) {}
+
+      try {
+        window.top.location.href = url;
+        return;
+      } catch (e2) {}
+
+      window.location.href = url;
+    }
+
+    function redirigirKanbanConConsulta_(baseUrl) {
+      let url = normalizarUrlKanban_(baseUrl || '?page=seguimientoVotaciones');
+      const separador = url.indexOf('?') === -1 ? '?' : '&';
+      let extras = '';
+      if (CONSULTA_DIRECTA) extras += (extras ? '&' : '') + 'consulta=' + encodeURIComponent(CONSULTA_DIRECTA);
+      if (MENSAJE_DIRECTO) extras += (extras ? '&' : '') + 'mensaje=' + encodeURIComponent(MENSAJE_DIRECTO);
+      if (extras) url += separador + extras;
+      navegarTopKanban_(url);
+    }
+
+
+    // =====================================================================================
+    // OPTIMIZACIÓN QA V3 - BLOQUEO DE BOTONES + CARGA RÁPIDA DE KANBAN
+    // =====================================================================================
+    let __uiBusyV3 = false;
+
+    function setUiBusyV3(show, message) {
+      __uiBusyV3 = !!show;
+      const overlay = document.getElementById('loadingOverlay');
+      if (overlay) {
+        overlay.style.display = show ? 'flex' : 'none';
+        const span = overlay.querySelector('span');
+        if (span) span.textContent = message || 'Procesando...';
+      }
+
+      document.querySelectorAll('button').forEach(function(btn) {
+        if (show) {
+          if (!btn.dataset.prevDisabledV3) {
+            btn.dataset.prevDisabledV3 = btn.disabled ? '1' : '0';
+          }
+          btn.disabled = true;
+          btn.classList.add('opacity-60', 'cursor-not-allowed');
+        } else {
+          if (btn.dataset.prevDisabledV3 === '0') {
+            btn.disabled = false;
+          }
+          delete btn.dataset.prevDisabledV3;
+          btn.classList.remove('opacity-60', 'cursor-not-allowed');
+        }
+      });
+    }
+
+    // Se sobrescribe showLoading para respetar bloqueo general.
+    function showLoading(show, message) {
+      setUiBusyV3(show, message);
+    }
+
+    // Se sobrescribe runServer para impedir doble clic y bloquear todos los botones.
+    function runServer(functionName, args, onSuccess, label) {
+      if (__uiBusyV3) return;
+
+      setUiBusyV3(true, label || 'Procesando solicitud...');
+
+      let runner = google.script.run
+        .withSuccessHandler(function(res) {
+          setUiBusyV3(false);
+          if (!res || res.success === false) {
+            toast((res && res.message) ? res.message : 'Ocurrió un error en el servidor.');
+            return;
+          }
+          if (onSuccess) onSuccess(res);
+        })
+        .withFailureHandler(function(err) {
+          setUiBusyV3(false);
+          toast((err && err.message) ? err.message : String(err || 'Error de conexión.'));
+        });
+
+      if (!runner || typeof runner[functionName] !== 'function') {
+        setUiBusyV3(false);
+        toast('Función del servidor no instalada: ' + functionName + '. Pegue Votaciones.gs V7 y despliegue nueva versión.');
+        console.error('Función del servidor no instalada:', functionName);
+        return;
+      }
+
+      if (Array.isArray(args)) {
+        runner[functionName].apply(runner, args);
+      } else if (args !== undefined) {
+        runner[functionName](args);
+      } else {
+        runner[functionName]();
+      }
+    }
+
+    // Se sobrescribe cargarKanban: ahora la lista viene sin hilo completo.
+    function cargarKanban() {
+      const reunion = safe(document.getElementById('filtroReunion').value);
+      const usuario = USUARIO_SEGUIMIENTO || {};
+
+      runServer('SEG_listarConsultasKanbanSeguro', {
+        reunion: reunion,
+        usuarioEmail: String(usuario.email || '').trim().toLowerCase(),
+        usuarioRol: String(usuario.rol || '').trim().toUpperCase()
+      }, function(res) {
+        consultas = Array.isArray(res.data) ? res.data : [];
+        renderKanban();
+        abrirConsultaDirectaSiAplica();
+      }, 'Cargando Kanban...');
+    }
+
+    // Se sobrescribe apertura de tarjeta: solo aquí se carga el hilo completo.
+    function abrirConsultaExistente(c) {
+      if (__uiBusyV3) return;
+      if (!c) return;
+
+      runServer('SEG_obtenerConsultaKanbanDetalle', {
+        rowNumber: c.rowNumber,
+        consultaId: c.consultaId || c.id || ''
+      }, function(res) {
+        const detalle = (res && res.data) ? res.data : c;
+        abrirConsultaExistenteRenderV3_(detalle);
+      }, 'Abriendo consulta e hilo...');
+    }
+
+    function abrirConsultaExistenteRenderV3_(c) {
+      consultaActual = c;
+      document.getElementById('modalConsultaTitulo').textContent = 'Consulta: ' + (c.registro || 'Sin registro');
+      document.getElementById('consultaRowNumber').value = c.rowNumber;
+      document.getElementById('consultaReunion').value = c.reunion || '';
+      document.getElementById('consultaRegistro').value = c.registro || '';
+      document.getElementById('consultaTipoDecision').value = c.tipoDecision || '';
+      document.getElementById('consultaPrioridad').value = c.prioridad || 'MEDIA';
+      document.getElementById('consultaUsuario').value = c.usuario || '';
+      document.getElementById('consultaEmail').value = c.email || '';
+      document.getElementById('consultaMensaje').value = c.mensaje || '';
+      document.getElementById('consultaRespuesta').value = c.respuesta || '';
+      document.getElementById('consultaComentarioInterno').value = '';
+      bloquearCamposOrigenConsulta(true);
+
+      const meta = document.getElementById('consultaMeta');
+      meta.classList.remove('hidden');
+      meta.innerHTML = `
+        <b>Consulta:</b> ${escapeHtml(c.consultaId || 'Sin ID')} &nbsp; | &nbsp;
+        <b>Estado:</b> ${escapeHtml(c.estado || 'RECIBIDA')} &nbsp; | &nbsp;
+        <b>Responsable:</b> ${escapeHtml(c.responsable || 'Sin responsable')} (${escapeHtml(c.responsableEmail || 'sin correo')})<br>
+        <b>Correo destino Consejo:</b> ${escapeHtml(c.email || 'Sin correo')}<br>
+        <b>Creada:</b> ${formatDate(c.timestamp)} &nbsp; | &nbsp;
+        <b>Última actualización:</b> ${formatDate(c.ultimaActualizacion)}
+        ${c.comentarioInterno ? '<hr class="my-2"><b>Comentarios internos:</b><br><pre class="whitespace-pre-wrap font-sans mt-1">' + escapeHtml(c.comentarioInterno) + '</pre>' : ''}
+      `;
+
+      document.getElementById('btnGuardarNueva').style.display = 'none';
+      document.getElementById('btnResponder').style.display = 'inline-flex';
+      document.getElementById('btnResponderCerrar').style.display = 'inline-flex';
+      document.getElementById('btnComentario').style.display = 'inline-flex';
+      document.getElementById('btnSugerir').style.display = puedeSugerirConsulta(c) ? 'inline-flex' : 'none';
+      document.getElementById('btnVerDocsConsulta').style.display = (c.reunion && c.registro) ? 'inline-flex' : 'none';
+
+      renderHiloConsulta(c);
+      abrirModal('modalConsulta');
+    }
+
+    // Se sobrescribe respuesta: bloquea botones y avisa que el correo queda en cola.
+    function responderConsulta(cerrar) {
+      if (__uiBusyV3) return;
+      const rowNumber = Number(document.getElementById('consultaRowNumber').value);
+      const respuesta = safe(document.getElementById('consultaRespuesta').value);
+      const correo = safe(document.getElementById('consultaEmail').value);
+
+      if (!rowNumber) {
+        toast('Debe abrir una consulta existente.');
+        return;
+      }
+
+      if (!respuesta) {
+        toast('Debe escribir una respuesta oficial antes de enviar.');
+        document.getElementById('consultaRespuesta').focus();
+        return;
+      }
+
+      if (!correo) {
+        toast('Esta consulta no tiene correo registrado. No se puede enviar respuesta.');
+        return;
+      }
+
+      const payload = {
+        rowNumber: rowNumber,
+        consultaId: consultaActual ? consultaActual.consultaId : '',
+        respuesta: respuesta,
+        cerrar: cerrar === true,
+        autorNombre: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || 'Usuario OGA',
+        autorEmail: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.email) || '',
+        autorRol: esAdminActual() ? 'ADMINISTRADOR' : 'OFICIAL'
+      };
+
+      runServer('SEG_responderConsultaKanban', payload, function(res) {
+        toast(res.message || 'Respuesta guardada y correo encolado.');
+        cerrarModalConsulta();
+        cargarKanban();
+      }, 'Guardando respuesta y encolando correo...');
+    }
+
+    // Se sobrescribe sugerencia: bloquea botones y avisa que el correo queda en cola.
+    function enviarSugerenciaOficial() {
+      if (__uiBusyV3) return;
+      if (!consultaActual) return;
+      const sugerencia = safe(document.getElementById('sugerenciaTexto').value);
+      if (!sugerencia) {
+        toast('Debe escribir la sugerencia para el Oficial.');
+        document.getElementById('sugerenciaTexto').focus();
+        return;
+      }
+      runServer('SEG_sugerirRespuestaConsulta', {
+        rowNumber: consultaActual.rowNumber,
+        consultaId: consultaActual.consultaId,
+        sugerencia: sugerencia,
+        autorNombre: (USUARIO_SEGUIMIENTO && USUARIO_SEGUIMIENTO.nombre) || 'Administrador OGA',
+        autorEmail: emailActual()
+      }, function(res) {
+        toast(res.message || 'Sugerencia registrada y correo encolado al Oficial.');
+        cerrarModalSugerencia();
+        cerrarModalConsulta();
+        cargarKanban();
+      }, 'Guardando sugerencia y encolando correo...');
+    }
+
+    function procesarColaCorreosManual() {
+      runServer('SEG_procesarColaCorreosKanbanManual', undefined, function(res) {
+        toast(res.message || 'Cola procesada.');
+      }, 'Procesando cola de correos...');
+    }
+
+    function instalarTriggerColaCorreos() {
+      runServer('SEG_instalarTriggerColaCorreosKanban', undefined, function(res) {
+        toast(res.message || 'Trigger de cola instalado.');
+      }, 'Instalando trigger de cola...');
+    }
+
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        cerrarModalConsulta();
+        cerrarModalRecordatorio();
+        cerrarModalSugerencia();
+      }
+    });
+  </script>
+</body>
+</html>

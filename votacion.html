@@ -1,0 +1,2113 @@
+<!-- =====================================================================================
+     SISTEMA DE VOTACIONES OGA - votacion.html
+     
+     ✅ Votación PARCIAL: permite enviar 1..N votos sin obligar a completar todos
+     ✅ Reingreso: decisiones ya votadas se muestran COMPLETADAS y BLOQUEADAS
+     ✅ Bloqueo por REGISTRO + TIPO DE DECISIÓN + VOTANTE
+     ✅ Notificación por correo al votante (con link para continuar) y a info@oga.org.gt
+     ✅ Panel de resultados al final: conteos y comentarios
+     ✅ Progreso = previos + seleccionados (muestra pendientes)
+
+     REQUIERE que Votaciones.gs pase estas variables al template:
+       - decisionesJSON   (string JSON: [...])
+       - votanteJSON      (string JSON: {...})
+       - reunionJSON      (string JSON: "MM-YYYY")
+       - votosPreviosJSON (string JSON: {...} mapa por "registro::tipoDecision")
+       - cardsVotarHTML   (string HTML con las cards de votación ya generadas)
+       - linkVotacionJSON (string JSON: "https://...")
+       - actasConsejoJSON (string JSON: {folderId,titulo})
+===================================================================================== -->
+
+<!doctype html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>🗳️ Votaciones OGA</title>
+  <meta name="description" content="Sistema de Votaciones OGA" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      document.documentElement.classList.add("dark");
+    }
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(e) {
+      document.documentElement.classList.toggle("dark", e.matches);
+    });
+
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          animation: {
+            "fade-in": "fadeIn 0.5s ease-in-out",
+            "slide-up": "slideUp 0.3s ease-out",
+            "pulse-slow": "pulse 3s ease-in-out infinite"
+          },
+          keyframes: {
+            fadeIn: {"0%": {opacity:"0"}, "100%": {opacity:"1"}},
+            slideUp: {"0%": {transform:"translateY(20px)", opacity:"0"}, "100%": {transform:"translateY(0)", opacity:"1"}}
+          }
+        }
+      }
+    };
+
+  </script>
+
+  <style>
+    .tab-active{border-bottom:3px solid #3B82F6;color:#3B82F6;font-weight:700}
+    .dark .tab-active{border-bottom:3px solid #60A5FA;color:#60A5FA}
+    .tab-inactive{color:#6B7280;cursor:pointer;transition:all .2s}
+    .dark .tab-inactive{color:#9CA3AF}
+    .tab-inactive:hover{color:#3B82F6}
+    .dark .tab-inactive:hover{color:#60A5FA}
+
+    .chat-bubble{position:relative;max-width:85%;padding:12px 16px;border-radius:16px;margin-bottom:10px;font-size:.9rem;animation:slideUp .3s ease-out}
+    .chat-user{background:linear-gradient(135deg,#DBEAFE 0%,#BFDBFE 100%);color:#1E40AF;margin-left:auto;border-bottom-right-radius:4px}
+    .dark .chat-user{background:linear-gradient(135deg,#1E3A8A 0%,#1E40AF 100%);color:#DBEAFE}
+    .chat-other{background:linear-gradient(135deg,#F3F4F6 0%,#E5E7EB 100%);color:#1F2937;margin-right:auto;border-bottom-left-radius:4px}
+    .dark .chat-other{background:linear-gradient(135deg,#374151 0%,#4B5563 100%);color:#F3F4F6}
+
+    .voto-option{cursor:pointer;transition:all .3s cubic-bezier(.4,0,.2,1)}
+    .voto-option:hover:not(:disabled){transform:translateY(-3px);box-shadow:0 10px 25px rgba(0,0,0,.15)}
+    .voto-selected{outline:3px solid #10B981;transform:translateY(-3px);box-shadow:0 10px 25px rgba(16,185,129,.3)}
+
+    .loading-spinner{border:3px solid #f3f3f3;border-top:3px solid #3B82F6;border-radius:50%;width:20px;height:20px;animation:spin .8s linear infinite}
+    @keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+    .progress-bar{transition:width .5s cubic-bezier(.4,0,.2,1)}
+
+    .badge-prod{background:linear-gradient(135deg,#10B981 0%,#059669 100%)}
+    .badge-test{background:linear-gradient(135deg,#F59E0B 0%,#D97706 100%)}
+
+    .card-hover{transition:all .3s ease}
+    .card-hover:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(0,0,0,.1)}
+    .dark .card-hover:hover{box-shadow:0 12px 24px rgba(0,0,0,.3)}
+
+    .resultado-aprobado{background:linear-gradient(135deg,#D1FAE5 0%,#A7F3D0 100%);border-left:4px solid #10B981;color:#065F46}
+    .resultado-rechazado{background:linear-gradient(135deg,#FEE2E2 0%,#FECACA 100%);border-left:4px solid #EF4444;color:#991B1B}
+    .resultado-empate{background:linear-gradient(135deg,#FEF3C7 0%,#FDE68A 100%);border-left:4px solid #F59E0B;color:#92400E}
+
+    .dark .resultado-aprobado{background:linear-gradient(135deg,#064E3B 0%,#065F46 100%);color:#A7F3D0}
+    .dark .resultado-rechazado{background:linear-gradient(135deg,#7F1D1D 0%,#991B1B 100%);color:#FECACA}
+    .dark .resultado-empate{background:linear-gradient(135deg,#78350F 0%,#92400E 100%);color:#FDE68A}
+
+    /* Card bloqueada por voto previo */
+    .card-bloqueada{border-color:#10B981 !important;background:rgba(16,185,129,.04)}
+    .dark .card-bloqueada{background:rgba(16,185,129,.07)}
+
+    /* ===== Actas del Consejo ===== */
+    .acta-card{transition:all .25s ease}
+    .acta-card:hover{transform:translateY(-2px);box-shadow:0 12px 24px rgba(37,99,235,.12)}
+    .dark .acta-card:hover{box-shadow:0 12px 24px rgba(0,0,0,.32)}
+    .acta-card-active{border-color:#2563EB !important;background:linear-gradient(135deg,#EFF6FF 0%,#DBEAFE 100%)}
+    .dark .acta-card-active{border-color:#60A5FA !important;background:linear-gradient(135deg,rgba(30,58,138,.45) 0%,rgba(30,64,175,.25) 100%)}
+    .acta-preview-frame{width:100%;height:72vh;min-height:520px;border:0;border-radius:16px;background:#fff}
+    @media(max-width:768px){.acta-preview-frame{height:68vh;min-height:420px}}
+
+
+
+
+    /* ===== Documentación del expediente V13 ===== */
+    .docs-v10-overlay{
+      position:fixed; inset:0; z-index:99998; display:none; align-items:stretch; justify-content:center;
+      background:rgba(2,6,23,.78);
+      padding:10px;
+    }
+    .docs-v10-overlay.docs-v10-open{display:flex}
+    .docs-v10-modal{
+      width:100%; height:calc(100vh - 20px); max-height:calc(100vh - 20px);
+      background:#f8fafc; border:1px solid rgba(147,197,253,.45); border-radius:22px;
+      overflow:hidden; display:flex; flex-direction:column; box-shadow:0 30px 95px rgba(0,0,0,.55);
+    }
+    .dark .docs-v10-modal{background:#020617; border-color:rgba(96,165,250,.32)}
+    .docs-v10-header{
+      background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%); color:#fff;
+      padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+      border-bottom:1px solid rgba(255,255,255,.13);
+    }
+    .docs-v10-title{min-width:0; flex:1}
+    .docs-v10-title h2{font-size:18px; line-height:1.2; font-weight:900; display:flex; align-items:center; gap:8px; margin:0}
+    .docs-v10-title p{font-size:12px; color:#dbeafe; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+    .docs-v10-actions{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    .docs-v10-btn{
+      border:1px solid rgba(255,255,255,.18); color:#fff; background:rgba(255,255,255,.12); padding:9px 12px; border-radius:13px;
+      font-weight:850; font-size:12px; cursor:pointer; transition:.16s ease; display:inline-flex; align-items:center; gap:6px;
+    }
+    .docs-v10-btn:hover{background:rgba(255,255,255,.22); transform:translateY(-1px)}
+    .docs-v10-badge{padding:7px 10px; border-radius:999px; background:rgba(22,163,74,.20); border:1px solid rgba(187,247,208,.26); font-size:11px; font-weight:900; color:#dcfce7}
+    .docs-v10-body{display:grid; grid-template-columns:360px minmax(0,1fr); flex:1; min-height:0; background:#f8fafc}
+    .dark .docs-v10-body{background:#020617}
+    .docs-v10-list{border-right:1px solid #bfdbfe; background:#ffffff; padding:14px; overflow:auto; min-height:0}
+    .dark .docs-v10-list{background:#0b1220; border-color:#1e293b}
+    .docs-v10-search{width:100%; border:1px solid #bfdbfe; border-radius:14px; padding:11px 12px; font-size:13px; outline:none; background:#fff; color:#0f172a; margin-bottom:12px}
+    .docs-v10-search:focus{border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,.16)}
+    .dark .docs-v10-search{background:#111827; color:#e5e7eb; border-color:#334155}
+    .docs-v10-view{display:flex; flex-direction:column; min-width:0; min-height:0; background:#fff}
+    .dark .docs-v10-view{background:#0f172a}
+    .docs-v10-info{margin:12px; padding:11px 13px; border-radius:16px; border:1px solid #bfdbfe; background:#eff6ff; color:#1e3a8a; font-size:13px; flex-shrink:0}
+    .dark .docs-v10-info{background:rgba(30,58,138,.28); border-color:#1d4ed8; color:#dbeafe}
+    .docs-v10-stage{margin:0 12px 12px; border:1px solid #cbd5e1; border-radius:20px; overflow:hidden; background:#f8fafc; min-height:0; flex:1; display:flex; align-items:stretch; justify-content:center; position:relative}
+    .dark .docs-v10-stage{background:#020617; border-color:#334155}
+    .docs-v10-empty{height:100%; min-height:420px; width:100%; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:#64748b}
+    .dark .docs-v10-empty{color:#cbd5e1}
+    .docs-v10-doc-item{width:100%; text-align:left; padding:13px; border:1px solid #dbeafe; background:#fff; border-radius:16px; cursor:pointer; transition:.16s ease; margin-bottom:10px; box-shadow:0 8px 18px rgba(15,23,42,.04)}
+    .docs-v10-doc-item:hover{border-color:#60a5fa; box-shadow:0 12px 28px rgba(37,99,235,.14); transform:translateY(-1px)}
+    .dark .docs-v10-doc-item{background:#111827; border-color:#334155; color:#e5e7eb; box-shadow:none}
+    .docs-v10-doc-item.doc-item-active{border-color:#2563eb!important; background:#eff6ff!important; box-shadow:0 12px 30px rgba(37,99,235,.22)}
+    .dark .docs-v10-doc-item.doc-item-active{border-color:#60a5fa!important; background:rgba(30,58,138,.50)!important}
+    .docs-v10-frameWrap{position:relative; width:100%; height:100%; min-height:calc(100vh - 178px); background:#111827; overflow:hidden}
+    .docs-v10-frame{width:100%; height:100%; min-height:calc(100vh - 178px); border:0; background:#fff; display:block}
+    .docs-v10-toolbarBlocker{position:absolute; z-index:5; top:0; left:0; right:0; height:58px; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:auto; background:linear-gradient(180deg,rgba(248,250,252,.98),rgba(248,250,252,.92)); color:transparent; font-size:0; font-weight:400; border-bottom:1px solid rgba(203,213,225,.9)}
+    .docs-v10-imageBox{width:100%; height:100%; min-height:calc(100vh - 178px); display:flex; align-items:center; justify-content:center; overflow:auto; background:#0f172a; padding:18px}
+    .docs-v10-imageBox img{max-width:100%; max-height:100%; object-fit:contain; border-radius:14px; box-shadow:0 18px 45px rgba(0,0,0,.28)}
+    .docs-v10-textBox{width:100%; height:100%; min-height:calc(100vh - 178px); overflow:auto; background:#0f172a; color:#e5e7eb; padding:20px; font-family:Consolas,Monaco,monospace; font-size:13px; line-height:1.55; white-space:pre-wrap}
+    .docs-v10-wide .docs-v10-body{grid-template-columns:0 minmax(0,1fr)}
+    .docs-v10-wide .docs-v10-list{display:none}
+    .docs-open-btn,.btn-docs-votacion-oficial-v11{
+      display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 18px; border-radius:14px;
+      background:linear-gradient(135deg,#1d4ed8,#2563eb); color:#fff; font-weight:900; box-shadow:0 12px 24px rgba(37,99,235,.28); transition:.18s ease; border:1px solid rgba(255,255,255,.15);
+    }
+    .docs-open-btn:hover,.btn-docs-votacion-oficial-v11:hover{background:linear-gradient(135deg,#1e40af,#1d4ed8); transform:translateY(-1px)}
+    @media(max-width:900px){
+      .docs-v10-overlay{padding:0}.docs-v10-modal{height:100vh;max-height:100vh;border-radius:0}
+      .docs-v10-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.docs-v10-list{border-right:0;border-bottom:1px solid #bfdbfe;max-height:220px}.docs-v10-title h2{font-size:16px}.docs-v10-actions{width:100%}.docs-v10-btn{flex:1;justify-content:center}.docs-v10-frame,.docs-v10-frameWrap,.docs-v10-imageBox,.docs-v10-textBox{min-height:calc(100vh - 330px)}
+      .docs-v10-wide .docs-v10-body{grid-template-columns:1fr;grid-template-rows:0 1fr}.docs-v10-wide .docs-v10-list{display:none}
+    }
+
+
+  </style>
+</head>
+
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen transition-colors duration-300">
+
+  <!-- DPI Gate -->
+  <section id="dpiGate" class="min-h-screen flex items-center justify-center px-6 animate-fade-in">
+    <div class="max-w-md w-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-2xl p-8">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 text-4xl mb-4 shadow-lg">🗳️</div>
+        <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Sistema de Votaciones OGA</h1>
+        <p class="text-sm text-gray-600 dark:text-gray-300">Oficina Guatemalteca de Acreditación</p>
+        <div class="mt-4 inline-block px-4 py-2 bg-blue-100 dark:bg-blue-900 rounded-full">
+          <p class="text-sm font-medium text-blue-800 dark:text-blue-200" id="badgeReunion">📅 Reunión: —</p>
+        </div>
+      </div>
+
+      <div class="mb-6">
+        <label for="dpiInput" class="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">🆔 Documento Personal de Identificación (DPI)</label>
+        <input id="dpiInput" type="text" inputmode="numeric" maxlength="20"
+          placeholder="Ingrese su DPI (13 dígitos)"
+          class="w-full border-2 border-gray-300 dark:border-gray-600 rounded-xl px-4 py-3 text-base bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+          onkeypress="if(event.key==='Enter') continuarConDPI()" />
+      </div>
+
+      <div id="dpiError" class="hidden mb-4 p-4 bg-red-50 dark:bg-red-900/30 border-l-4 border-red-500 rounded-r">
+        <p class="text-sm text-red-700 dark:text-red-300 font-medium"></p>
+      </div>
+
+      <button id="btnContinuarDPI" onclick="continuarConDPI()"
+        class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold px-6 py-4 rounded-xl shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 flex items-center justify-center">
+        <span class="mr-2">🔐</span> Validar y Continuar
+      </button>
+
+      <div class="mt-6 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
+        <p class="text-xs text-gray-600 dark:text-gray-400 text-center leading-relaxed">
+          <strong class="text-gray-900 dark:text-white">🔒 Seguridad:</strong>
+          Su DPI será validado contra el padrón oficial. Esta información es confidencial y solo se usa para verificación.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- App Principal -->
+  <div id="appContent" class="hidden">
+    <header class="bg-white dark:bg-gray-800 shadow-md border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between items-center h-16">
+          <div class="flex items-center space-x-3">
+            <span class="text-3xl">🗳️</span>
+            <div>
+              <h1 class="text-lg font-bold text-gray-900 dark:text-white leading-tight">Votaciones OGA</h1>
+              <p class="text-xs text-gray-500 dark:text-gray-400" id="hdrReunion">Reunión —</p>
+            </div>
+          </div>
+
+          <div class="hidden sm:flex items-center space-x-4">
+            <div class="text-right">
+              <p id="hdrNombre" class="text-sm font-semibold text-gray-900 dark:text-white">—</p>
+              <p id="hdrInst" class="text-xs text-gray-500 dark:text-gray-400">—</p>
+            </div>
+            <span id="envBadge" class="badge-test px-3 py-1 rounded-full text-xs font-bold text-white shadow">—</span>
+            <button onclick="toggleTheme()" class="p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">
+              <span class="text-xl" id="themeIcon">🌙</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex space-x-8 -mb-px overflow-x-auto">
+          <button id="btnTabVisual" onclick="cambiarTab('visual')"
+            class="tab-active py-4 px-1 text-sm font-medium transition-colors whitespace-nowrap flex items-center space-x-2">
+            <span>👀</span><span>Revisión y Dudas</span>
+          </button>
+          <button id="btnTabActas" onclick="cambiarTab('actas')"
+            class="tab-inactive py-4 px-1 text-sm font-medium transition-colors whitespace-nowrap flex items-center space-x-2">
+            <span>📚</span><span>Actas del Consejo</span>
+          </button>
+
+          <button id="btnTabVotar" onclick="cambiarTab('votar')"
+            class="tab-inactive py-4 px-1 text-sm font-medium transition-colors whitespace-nowrap flex items-center space-x-2 opacity-50 cursor-not-allowed"
+            disabled>
+            <span>🗳️</span><span>Votación Oficial</span>
+            <span class="ml-2 px-2 py-0.5 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded-full text-xs font-bold" id="tabLockBadge">🔒 Bloqueado</span>
+          </button>
+
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+      <!-- ===== TAB: REVISIÓN ===== -->
+      <div id="viewVisual" class="space-y-8 animate-fade-in">
+        <div class="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-l-4 border-blue-500 p-6 rounded-r-xl shadow-sm">
+          <div class="flex items-start space-x-4">
+            <span class="text-3xl flex-shrink-0">ℹ️</span>
+            <div>
+              <h3 class="text-lg font-bold text-blue-900 dark:text-blue-100 mb-2">📋 Etapa de Revisión Previa</h3>
+              <p class="text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
+                Revise estadísticas y el foro de dudas. Puede enviar votos parciales y continuar más tarde con el mismo enlace.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ✅ Aviso bloqueo total: visible solo cuando ya votó todo -->
+        <div id="avisoBloqueadoCompleto" class="hidden bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/30 dark:to-emerald-900/30 border-2 border-green-400 dark:border-green-600 rounded-2xl p-6 shadow-md">
+          <div class="flex items-start space-x-4">
+            <span class="text-4xl flex-shrink-0">🎉</span>
+            <div class="flex-1">
+              <h3 class="text-xl font-extrabold text-green-900 dark:text-green-100 mb-1">¡Votación completada!</h3>
+              <p class="text-sm text-green-800 dark:text-green-200 leading-relaxed">
+                Ha emitido todos sus votos para esta reunión. El proceso de votación está cerrado para su cuenta.
+                A continuación puede consultar la tendencia de votos y el foro de dudas.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div id="containerVisualizacion" class="space-y-6">
+          <div class="text-center py-16">
+            <div class="inline-block w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-4"></div>
+            <p class="text-gray-500 dark:text-gray-400 font-medium">Cargando foro y estadísticas...</p>
+          </div>
+        </div>
+
+        <div class="sticky bottom-4 bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl p-6">
+          <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="text-center md:text-left">
+              <p class="font-bold text-gray-900 dark:text-white text-lg">¿Listo para votar?</p>
+              <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">Puede enviar votos parciales y volver después.</p>
+            </div>
+            <button id="btnContinuarVotacion" onclick="habilitarVotacion()" disabled
+              class="w-full md:w-auto bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-4 px-8 rounded-xl shadow-lg transform hover:scale-105 transition-all flex items-center justify-center space-x-2 text-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
+              <span>🗳️</span><span>Continuar a Votación</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ===== TAB: ACTAS DEL CONSEJO ===== -->
+      <div id="viewActas" class="hidden space-y-8 animate-fade-in">
+        <div class="bg-gradient-to-r from-slate-50 to-blue-50 dark:from-slate-800 dark:to-blue-900/30 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-3 mb-2">
+                <span class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-blue-600 text-white text-2xl shadow-lg">📚</span>
+                <div>
+                  <h2 class="text-2xl font-extrabold text-gray-900 dark:text-white">Actas del Consejo</h2>
+                  <p class="text-sm text-gray-600 dark:text-gray-300">Consulta institucional en modo solo vista.</p>
+                </div>
+              </div>
+              <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed max-w-3xl">
+                Seleccione un acta para visualizarla dentro del panel. Por seguridad, el sistema no muestra enlaces de descarga ni botones de descarga desde esta vista.
+              </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+              <button onclick="cargarActasConsejo(true)"
+                class="px-5 py-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-xl font-bold shadow-sm transition-all flex items-center justify-center gap-2">
+                <span>🔄</span><span>Actualizar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="actasEstado" class="hidden"></div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <aside class="xl:col-span-4 2xl:col-span-3">
+            <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm overflow-hidden sticky top-24">
+              <div class="p-5 border-b border-gray-200 dark:border-gray-700">
+                <label for="buscadorActas" class="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">🔎 Buscar acta</label>
+                <input id="buscadorActas" type="search" placeholder="Nombre del acta..."
+                  oninput="filtrarActasConsejo()"
+                  class="w-full border-2 border-gray-200 dark:border-gray-600 rounded-xl px-4 py-3 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                <p id="contadorActas" class="text-xs text-gray-500 dark:text-gray-400 mt-3">Cargando actas...</p>
+              </div>
+              <div id="listaActasConsejo" class="max-h-[68vh] overflow-y-auto p-3 space-y-3">
+                <div class="text-center py-10">
+                  <div class="inline-block w-9 h-9 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-3"></div>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">Cargando documentos...</p>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <section class="xl:col-span-8 2xl:col-span-9">
+            <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm overflow-hidden">
+              <div id="actaPreviewHeader" class="p-5 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                <h3 class="font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                  <span>👁️</span><span>Vista previa</span>
+                </h3>
+                <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Seleccione un acta para visualizarla.</p>
+              </div>
+
+              <div id="actaPreviewContainer" class="p-4 sm:p-6">
+                <div class="min-h-[420px] flex items-center justify-center border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-2xl bg-gray-50 dark:bg-gray-900/40">
+                  <div class="text-center max-w-md p-8">
+                    <div class="text-6xl mb-4">📄</div>
+                    <h4 class="text-xl font-bold text-gray-900 dark:text-white mb-2">Sin acta seleccionada</h4>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Las actas disponibles aparecerán en el listado lateral.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- ===== TAB: VOTACIÓN ===== -->
+      <div id="viewVotar" class="hidden space-y-8">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
+          <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">🗳️ Panel de Votación Oficial</h2>
+          <p class="text-sm text-gray-600 dark:text-gray-400">Seleccione 1 o más votos y envíe. Puede continuar con los pendientes en otra sesión.</p>
+        </div>
+
+        <!-- Barra de progreso -->
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold text-gray-900 dark:text-white">Progreso</h3>
+            <span id="textoProgreso" class="text-sm font-medium text-gray-600 dark:text-gray-400">0 de 0 completados</span>
+          </div>
+          <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
+            <div id="barraProgreso" class="progress-bar bg-gradient-to-r from-green-500 to-emerald-600 h-3 rounded-full" style="width:0%"></div>
+          </div>
+          <div id="resumenBloqueados" class="mt-3 text-xs text-gray-500 dark:text-gray-400"></div>
+        </div>
+
+        <!-- Cards de votación (inyectadas desde GS) -->
+        <div id="containerVotacionCards" class="space-y-6">
+          <?!= cardsVotarHTML ?>
+        </div>
+
+        <!-- Footer sticky -->
+        <div class="sticky bottom-4 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border-2 border-gray-200 dark:border-gray-700 p-6 rounded-xl shadow-2xl">
+          <div class="flex flex-col md:flex-row items-center justify-between gap-4 max-w-5xl mx-auto">
+            <div class="text-center md:text-left">
+              <p class="font-bold text-gray-900 dark:text-white text-lg mb-1">📊 Resumen de envío</p>
+              <p class="text-sm text-gray-600 dark:text-gray-400" id="textoResumenFooter">0 seleccionados para enviar</p>
+            </div>
+            <button id="btnEnviar" onclick="validarYEnviar()"
+              class="w-full md:w-auto bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-bold py-4 px-10 rounded-xl shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center justify-center space-x-3 text-lg"
+              disabled>
+              <span>🚀</span><span>Enviar Votos Seleccionados</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="estadoEnvio" class="hidden"></div>
+        <div id="resultadoEnvio" class="hidden"></div>
+      </div>
+
+
+
+    </main>
+  </div>
+
+
+
+  <!-- =====================================================================================
+       MODAL OCULTO: ACCESO A SEGUIMIENTO / KANBAN
+       Activación: Ctrl + L o Ctrl + Shift + L
+       Valida correo + DPI contra padrón por Apps Script.
+       Requiere función GS: SEG_validarAccesoPanelSeguimiento(payload)
+  ===================================================================================== -->
+  <div id="modalAccesoSeguimiento" class="fixed inset-0 bg-black/70 hidden items-center justify-center z-[99999] p-4">
+    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-blue-200 dark:border-blue-800 animate-slide-up">
+      <div class="text-center mb-5">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white text-4xl mb-3 shadow-lg">🔐</div>
+        <h2 class="text-2xl font-extrabold text-gray-900 dark:text-white">Acceso de Seguimiento</h2>
+        <p class="text-sm text-gray-600 dark:text-gray-400 mt-2 leading-relaxed">
+          Ingrese el correo y su contraseña del Kanban para abrir el panel de consultas y recordatorios. Si aún no tiene contraseña, use el enlace de configuración enviado por correo.
+        </p>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label for="segEmail" class="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Correo registrado</label>
+          <input id="segEmail" type="email"
+            class="w-full border-2 border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 bg-white dark:bg-gray-700 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+            placeholder="correo@oga.org.gt"
+            onkeypress="if(event.key==='Enter') document.getElementById('segDpi').focus();">
+        </div>
+
+        <div>
+          <label for="segDpi" class="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Contraseña Kanban / DPI de respaldo</label>
+          <input id="segDpi" type="password" autocomplete="current-password"
+            class="w-full border-2 border-gray-300 dark:border-gray-600 rounded-lg px-4 py-3 bg-white dark:bg-gray-700 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+            placeholder="Ingrese contraseña Kanban o DPI registrado"
+            onkeypress="if(event.key==='Enter') validarAccesoSeguimiento();">
+        </div>
+
+        <div id="segMsg" class="hidden text-sm rounded-lg p-3"></div>
+
+        <div class="flex gap-3 pt-2">
+          <button id="btnSegIngresar" type="button" onclick="validarAccesoSeguimiento()"
+            class="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-lg shadow-md transition-all">
+            Ingresar
+          </button>
+
+          <button type="button" onclick="cerrarAccesoSeguimiento()"
+            class="flex-1 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 font-bold py-3 rounded-lg transition-all">
+            Cancelar
+          </button>
+        </div>
+
+        <p class="text-[11px] text-gray-500 dark:text-gray-400 text-center leading-relaxed">
+          Acceso restringido. La contraseña no se coloca en la URL; solo se usa para generar una sesión temporal. El DPI queda como método de respaldo.
+        </p>
+      </div>
+    </div>
+  </div>
+
+
+
+  <!-- =====================================================================================
+       MODAL V13: VISOR INTERNO DE DOCUMENTOS
+       No muestra enlaces a Drive, no abre nueva pestaña y bloquea controles externos del visor.
+  ===================================================================================== -->
+  <div id="modalVisorDocsDecision" class="docs-v10-overlay" aria-hidden="true">
+    <div id="docsV10ModalDecision" class="docs-v10-modal" role="dialog" aria-modal="true" aria-labelledby="docsV10TituloDecision">
+      <div class="docs-v10-header">
+        <div class="docs-v10-title">
+          <h2 id="docsV10TituloDecision"><span>🗂️</span><span>Documentación del expediente</span></h2>
+          <p id="visorDocsDecisionSubtitulo">Seleccione un archivo para revisarlo dentro del sistema.</p>
+        </div>
+        <div class="docs-v10-actions">
+          <button type="button" class="docs-v10-btn" onclick="cerrarVisorDocumentosDecision()">✖ Cerrar</button>
+        </div>
+      </div>
+      <div class="docs-v10-body">
+        <aside class="docs-v10-list" aria-label="Selector interno de documentos">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-black text-gray-900 dark:text-white text-sm uppercase tracking-wide">Archivos disponibles</h3>
+            <span id="visorDocsDecisionTotal" class="text-xs px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 font-bold">0</span>
+          </div>
+          <input id="visorDocsDecisionBuscar" class="docs-v10-search" type="search" placeholder="Buscar documento..." oninput="filtrarDocsDecision_()">
+          <div id="visorDocsDecisionLista" class="space-y-2">
+            <div class="text-sm text-gray-500 dark:text-gray-400 italic">Cargando documentación...</div>
+          </div>
+        </aside>
+        <section class="docs-v10-view" aria-label="Vista interna del documento">
+          <div id="visorDocsDecisionInfo" class="docs-v10-info">
+            Seleccione un archivo de la lista para revisarlo aquí.
+          </div>
+          <div id="visorDocsDecisionViewer" class="docs-v10-stage">
+            <div class="docs-v10-empty">
+              <div>
+                <div class="text-5xl mb-3">🗂️</div>
+                <p class="font-bold">Sin documento seleccionado</p>
+                <p class="text-sm mt-1">La documentación se mostrará aquí.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== DATA INYECTADA DESDE GS ======
+    const decisiones  = <?!= decisionesJSON ?>;
+    const votante     = <?!= votanteJSON ?>;
+    const reunion     = <?!= reunionJSON ?>;
+    const linkVotacion = <?!= linkVotacionJSON ?>;
+    const actasConsejoConfig = <?!= actasConsejoJSON ?>;
+    // votosPrevios: mapa  "registro::tipoDecision" → { voto, comentario, timestamp }
+    let votosPrevios  = <?!= votosPreviosJSON ?>;
+
+    const total = Array.isArray(decisiones) ? decisiones.length : 0;
+    let votosSeleccionados = {};   // índice → { registroAcreditacion, tipoDecision, decision, comentarios }
+
+    // ====== INIT ======
+    try {
+      document.getElementById("badgeReunion").textContent = "📅 Reunión: " + String(reunion || "—");
+      document.getElementById("hdrReunion").textContent   = "Reunión " + String(reunion || "—");
+    } catch(e) {}
+    initThemeIcon();
+    actualizarProgreso();
+    setTimeout(instalarVisorDocumentosEnVotacionOficial_, 120);
+
+    // ====== UTILS ======
+    function safeStr(v, d){ return (v===null||v===undefined)?String(d||""):String(v).trim(); }
+    function safeNum(v, d){ const n=Number(v); return isNaN(n)?(d||0):n; }
+    function escHtml(s){
+      return safeStr(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+    function claveVoto(reg, tipo){ return safeStr(reg) + "::" + safeStr(tipo); }
+
+
+    // ====== VISOR INTERNO DE DOCUMENTOS DE DECISIÓN V13 ======
+    let visorDocsDecisionActual = [];
+    let visorDocsDecisionFiltrados = [];
+    let visorDocsDecisionIndexActual = -1;
+    let visorDocsDecisionObjectUrl = "";
+
+    function abrirVisorDocumentosDecision(index, contexto){
+      const d = Array.isArray(decisiones) ? decisiones[index] : null;
+      if(!d){ showAlert("⚠️ No se encontró la decisión seleccionada."); return; }
+      const modal = document.getElementById("modalVisorDocsDecision");
+      const box = document.getElementById("docsV10ModalDecision");
+      const lista = document.getElementById("visorDocsDecisionLista");
+      const total = document.getElementById("visorDocsDecisionTotal");
+      const info = document.getElementById("visorDocsDecisionInfo");
+      const viewer = document.getElementById("visorDocsDecisionViewer");
+      const subtitulo = document.getElementById("visorDocsDecisionSubtitulo");
+      const buscador = document.getElementById("visorDocsDecisionBuscar");
+      limpiarObjectUrlDocsDecision_();
+      visorDocsDecisionActual = [];
+      visorDocsDecisionFiltrados = [];
+      visorDocsDecisionIndexActual = -1;
+      if(box) box.classList.remove("docs-v10-wide");
+      if(modal){ modal.classList.add("docs-v10-open"); modal.setAttribute("aria-hidden","false"); }
+      document.body.style.overflow = "hidden";
+      if(buscador) buscador.value = "";
+      if(subtitulo) subtitulo.textContent = safeStr(d.registroAcreditacion,"Registro") + " · " + safeStr(d.tipoDecision,"Tipo de decisión") + " · " + safeStr(d.nombreEstablecimiento,"");
+      if(total) total.textContent = "0";
+      if(lista) lista.innerHTML = '<div class="text-sm text-gray-500 dark:text-gray-400 flex items-center gap-2"><span class="loading-spinner"></span><span>Cargando documentación...</span></div>';
+      if(info) info.innerHTML = '<b>Expediente:</b> '+escHtml(d.registroAcreditacion||"—")+' &nbsp; | &nbsp; <b>Tipo:</b> '+escHtml(d.tipoDecision||"—")+'<br><span class="text-xs opacity-80">Seleccione un archivo para revisarlo dentro de esta ventana.</span>';
+      if(viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="loading-spinner mx-auto mb-3"></div><p class="font-bold">Preparando vista...</p><p class="text-sm mt-1">Buscando archivos vinculados al expediente.</p></div></div>';
+      google.script.run
+        .withSuccessHandler(function(res){
+          if(!res || res.success===false){
+            const msg = res && res.message ? res.message : "No fue posible cargar la documentación.";
+            if(lista) lista.innerHTML = '<div class="p-3 rounded-xl bg-red-50 dark:bg-red-900/25 text-red-700 dark:text-red-200 text-sm border border-red-200 dark:border-red-800">'+escHtml(msg)+'</div>';
+            if(viewer) viewer.innerHTML = '<div class="docs-v10-empty text-red-600 dark:text-red-300"><div><div class="text-5xl mb-3">⚠️</div><p class="font-bold">No se pudo cargar la documentación</p><p class="text-sm mt-1">'+escHtml(msg)+'</p></div></div>';
+            return;
+          }
+          visorDocsDecisionActual = Array.isArray(res.data) ? res.data : [];
+          visorDocsDecisionFiltrados = visorDocsDecisionActual.slice();
+          renderListaDocsDecision_(visorDocsDecisionFiltrados, res);
+          if(visorDocsDecisionFiltrados.length){ visualizarDocDecision_(0); }
+          else if(viewer){ viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="text-5xl mb-3">📭</div><p class="font-bold">Sin documentación visualizable</p><p class="text-sm mt-1">Revise que la decisión tenga una carpeta o enlaces válidos y permisos de lectura.</p></div></div>'; }
+        })
+        .withFailureHandler(function(err){
+          const msg = err && err.message ? err.message : String(err || "Error de conexión");
+          if(lista) lista.innerHTML = '<div class="p-3 rounded-xl bg-red-50 dark:bg-red-900/25 text-red-700 dark:text-red-200 text-sm border border-red-200 dark:border-red-800">'+escHtml(msg)+'</div>';
+          if(viewer) viewer.innerHTML = '<div class="docs-v10-empty text-red-600 dark:text-red-300"><div><div class="text-5xl mb-3">❌</div><p class="font-bold">Error de conexión</p><p class="text-sm mt-1">'+escHtml(msg)+'</p></div></div>';
+        })
+        .obtenerDocumentosDecision(construirPayloadDocsDecision_(index, contexto || "revision"));
+    }
+    function filtrarDocsDecision_(){
+      const q = safeStr((document.getElementById("visorDocsDecisionBuscar") || {}).value || "").toLowerCase();
+      visorDocsDecisionFiltrados = !q ? visorDocsDecisionActual.slice() : visorDocsDecisionActual.filter(function(doc){ return [doc.nombre, doc.tipo, doc.origen].join(" ").toLowerCase().indexOf(q) !== -1; });
+      renderListaDocsDecision_(visorDocsDecisionFiltrados, {});
+    }
+    function renderListaDocsDecision_(docs, res){
+      const lista = document.getElementById("visorDocsDecisionLista");
+      const total = document.getElementById("visorDocsDecisionTotal");
+      if(total) total.textContent = String((visorDocsDecisionActual || []).length || 0);
+      if(!lista) return;
+      if(!docs.length){
+        let extra = "";
+        if(res && Array.isArray(res.errores) && res.errores.length){ extra = '<div class="mt-3 text-xs text-red-600 dark:text-red-300">'+res.errores.map(escHtml).join('<br>')+'</div>'; }
+        lista.innerHTML = '<div class="p-3 rounded-xl bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-200 text-sm border border-yellow-200 dark:border-yellow-800">No se encontraron documentos para el filtro actual.'+extra+'</div>';
+        return;
+      }
+      lista.innerHTML = docs.map(function(doc){
+        const realIndex = visorDocsDecisionActual.findIndex(function(x){ return x && x.id === doc.id; });
+        return '<button type="button" id="docDecisionItem_'+realIndex+'" onclick="visualizarDocDecision_('+realIndex+')" class="docs-v10-doc-item"><div class="flex items-start gap-3"><div class="text-2xl">'+escHtml(doc.icono || "📄")+'</div><div class="min-w-0 flex-1"><p class="font-bold text-sm text-gray-900 dark:text-white truncate" title="'+escHtml(doc.nombre||"")+'">'+escHtml(doc.nombre||"Sin nombre")+'</p><p class="text-xs text-gray-500 dark:text-gray-400 mt-1">'+escHtml(doc.tipo||"Archivo")+' · '+escHtml(doc.actualizadoTexto||"Sin fecha")+'</p>'+(doc.origen?'<p class="text-[11px] text-blue-600 dark:text-blue-300 mt-1 truncate">📁 '+escHtml(doc.origen)+'</p>':'')+'</div></div></button>';
+      }).join('');
+    }
+    function visualizarDocDecision_(i){
+      const doc = visorDocsDecisionActual[i];
+      const viewer = document.getElementById("visorDocsDecisionViewer");
+      const info = document.getElementById("visorDocsDecisionInfo");
+      if(!doc || !viewer) return;
+      limpiarObjectUrlDocsDecision_();
+      visorDocsDecisionIndexActual = i;
+      document.querySelectorAll('[id^="docDecisionItem_"]').forEach(function(el){ el.classList.remove("doc-item-active"); });
+      const active = document.getElementById("docDecisionItem_"+i);
+      if(active) active.classList.add("doc-item-active");
+      if(info){ info.innerHTML = '<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2"><div><b>'+escHtml(doc.icono||"📄")+' '+escHtml(doc.nombre||"Documento")+'</b><br><span class="text-xs opacity-80">'+escHtml(doc.tipo||"Archivo")+' · Actualizado: '+escHtml(doc.actualizadoTexto||"—")+'</span></div><span class="text-xs px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 font-bold">Vista de consulta</span></div>'; }
+      viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="loading-spinner mx-auto mb-3"></div><p class="font-bold">Cargando documento en visor interno...</p><p class="text-sm mt-1">Espere un momento.</p></div></div>';
+      google.script.run
+        .withSuccessHandler(function(res){
+          if(!res || res.success === false){ viewer.innerHTML = '<div class="docs-v10-empty text-red-600 dark:text-red-300"><div><div class="text-5xl mb-3">⚠️</div><p class="font-bold">No se pudo renderizar</p><p class="text-sm mt-1">'+escHtml(res && res.message ? res.message : 'Error desconocido')+'</p></div></div>'; return; }
+          renderDocumentoInternoDecision_(res, doc);
+        })
+        .withFailureHandler(function(err){ viewer.innerHTML = '<div class="docs-v10-empty text-red-600 dark:text-red-300"><div><div class="text-5xl mb-3">❌</div><p class="font-bold">Error cargando documento</p><p class="text-sm mt-1">'+escHtml(err && err.message ? err.message : err)+'</p></div></div>'; })
+        .obtenerDocumentoDecisionContenido({ id: doc.id, mimeType: doc.mimeType, nombre: doc.nombre });
+    }
+    function renderDocumentoInternoDecision_(res, doc){
+      const viewer = document.getElementById("visorDocsDecisionViewer");
+      if(!viewer) return;
+      limpiarObjectUrlDocsDecision_();
+      const modo = safeStr(res.mode || res.modo || '').toLowerCase();
+      if(modo === 'pdf' || (res.mimeType && String(res.mimeType).indexOf('pdf') !== -1 && res.base64)){
+        const url = crearBlobUrlDocsDecision_(res.base64, 'application/pdf');
+        viewer.innerHTML = '<div class="docs-v10-frameWrap"><iframe class="docs-v10-frame" title="Documento PDF interno" src="'+escHtml(url)+'#toolbar=0&navpanes=0&scrollbar=1" sandbox="allow-scripts allow-same-origin"></iframe></div>'; return;
+      }
+      if(modo === 'image' || (res.mimeType && String(res.mimeType).indexOf('image/') === 0 && res.base64)){
+        const url = crearBlobUrlDocsDecision_(res.base64, res.mimeType || 'image/png');
+        viewer.innerHTML = '<div class="docs-v10-imageBox"><img src="'+escHtml(url)+'" alt="'+escHtml((doc && doc.nombre) || 'Documento')+'"></div>'; return;
+      }
+      if(modo === 'text'){ viewer.innerHTML = '<pre class="docs-v10-textBox">'+escHtml(res.texto || '')+'</pre>'; return; }
+      const preview = res.previewUrl || (doc && doc.previewUrl) || '';
+      viewer.innerHTML = '<div class="docs-v10-frameWrap"><div class="docs-v10-toolbarBlocker" aria-hidden="true"></div><iframe class="docs-v10-frame" title="Vista protegida" src="'+escHtml(preview)+'" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms"></iframe></div>';
+    }
+    function crearBlobUrlDocsDecision_(base64, mime){
+      const byteCharacters = atob(String(base64 || ''));
+      const sliceSize = 1024;
+      const byteArrays = [];
+      for(let offset = 0; offset < byteCharacters.length; offset += sliceSize){
+        const slice = byteCharacters.slice(offset, offset + sliceSize);
+        const byteNumbers = new Array(slice.length);
+        for(let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
+        byteArrays.push(new Uint8Array(byteNumbers));
+      }
+      const blob = new Blob(byteArrays, { type: mime || 'application/octet-stream' });
+      visorDocsDecisionObjectUrl = URL.createObjectURL(blob);
+      return visorDocsDecisionObjectUrl;
+    }
+    function limpiarObjectUrlDocsDecision_(){ if(visorDocsDecisionObjectUrl){ try{ URL.revokeObjectURL(visorDocsDecisionObjectUrl); }catch(e){} visorDocsDecisionObjectUrl = ''; } }
+    function toggleVistaAmpliaDocsDecision(){ const box = document.getElementById("docsV10ModalDecision"); if(box) box.classList.toggle("docs-v10-wide"); }
+    function cerrarVisorDocumentosDecision(){
+      limpiarObjectUrlDocsDecision_();
+      const modal = document.getElementById("modalVisorDocsDecision");
+      const viewer = document.getElementById("visorDocsDecisionViewer");
+      if(viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="text-5xl mb-3">🗂️</div><p class="font-bold">Sin documento seleccionado</p><p class="text-sm mt-1">La documentación se mostrará aquí.</p></div></div>';
+      if(modal){ modal.classList.remove("docs-v10-open"); modal.setAttribute("aria-hidden","true"); }
+      document.body.style.overflow = "";
+      visorDocsDecisionActual = []; visorDocsDecisionFiltrados = []; visorDocsDecisionIndexActual = -1;
+    }
+    function construirPayloadDocsDecision_(index, contexto){
+      const d = Array.isArray(decisiones) ? decisiones[index] : null;
+      d || {};
+      return { reunion: reunion, decisionIndex: index, registroAcreditacion: d && d.registroAcreditacion ? d.registroAcreditacion : "", registro: d && d.registroAcreditacion ? d.registroAcreditacion : "", tipoDecision: d && d.tipoDecision ? d.tipoDecision : "", enlaces: d && d.enlaceArchivos ? d.enlaceArchivos : "", enlaceArchivos: d && d.enlaceArchivos ? d.enlaceArchivos : "", contexto: contexto || "votacion", limite: 1500, profundidad: 20 };
+    }
+    function instalarVisorDocumentosEnVotacionOficial_(){
+      if(!Array.isArray(decisiones) || !decisiones.length) return;
+      decisiones.forEach(function(d, idx){
+        const card = document.getElementById("card_" + idx);
+        if(!card) return;
+
+        // Limpiar cualquier botón/enlace viejo de documentación dentro de la card.
+        // Esto evita que se repita 2 o 3 veces cuando el HTML inyectado ya trae botones anteriores.
+        Array.prototype.slice.call(card.querySelectorAll("button, a")).forEach(function(el){
+          const txt = String(el.textContent || "").toLowerCase();
+          const href = String(el.getAttribute && el.getAttribute("href") || "").toLowerCase();
+          const esDoc =
+            el.dataset.docsDecision === "1" ||
+            txt.indexOf("document") !== -1 ||
+            txt.indexOf("visor") !== -1 ||
+            txt.indexOf("drive") !== -1 ||
+            href.indexOf("drive.google.com") !== -1 ||
+            href.indexOf("docs.google.com") !== -1;
+
+          // Nunca tocar los botones de voto.
+          if(esDoc && !el.classList.contains("voto-option")) {
+            try { el.remove(); } catch(e) {
+              if(el.parentNode) el.parentNode.removeChild(el);
+            }
+          }
+        });
+
+        const header = card.firstElementChild || card;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.docsDecision = "1";
+        btn.className = "flex-shrink-0 inline-flex items-center justify-center gap-2 px-4 py-3 btn-docs-votacion-oficial-v11 hover:brightness-95 transition-all";
+        btn.innerHTML = "<span>📂</span><span>Documentación</span>";
+        btn.title = "Revisar documentación del expediente";
+        btn.addEventListener("click", function(ev){
+          ev.preventDefault();
+          ev.stopPropagation();
+          abrirVisorDocumentosDecision(idx, "votacion");
+        });
+
+        // Insertar una sola vez, al final del encabezado de la card.
+        header.appendChild(btn);
+      });
+    }
+
+    function initThemeIcon(){
+      const icon = document.getElementById("themeIcon");
+      if(icon) icon.textContent = document.documentElement.classList.contains("dark")?"☀️":"🌙";
+    }
+    function toggleTheme(){
+      document.documentElement.classList.toggle("dark");
+      initThemeIcon();
+    }
+
+    // ====== DPI GATE ======
+    function continuarConDPI(){
+      const btn = document.getElementById("btnContinuarDPI");
+      const input = document.getElementById("dpiInput");
+      const errDiv = document.getElementById("dpiError");
+      const errP = errDiv.querySelector("p");
+
+      errDiv.classList.add("hidden");
+      errP.textContent = "";
+
+      const dpi = safeStr(input.value);
+      if(!dpi){ errP.textContent="⚠️ Debe ingresar su DPI"; errDiv.classList.remove("hidden"); input.focus(); return; }
+      if(dpi.length<13){ errP.textContent="⚠️ El DPI debe tener al menos 13 dígitos"; errDiv.classList.remove("hidden"); input.focus(); return; }
+
+      btn.disabled = true;
+      const orig = btn.innerHTML;
+      btn.innerHTML = "<div class='loading-spinner inline-block mr-2'></div>Validando...";
+
+      google.script.run
+        .withSuccessHandler(function(res){
+          btn.disabled = false; btn.innerHTML = orig;
+          if(res && res.ok){
+            votante.nombre      = res.nombre      || votante.nombre;
+            votante.rol         = res.rol          || votante.rol;
+            votante.institucion = res.institucion  || votante.institucion;
+
+            document.getElementById("hdrNombre").textContent = safeStr(votante.nombre,"—");
+            document.getElementById("hdrInst").textContent   = safeStr(votante.institucion,"—");
+
+            const badge = document.getElementById("envBadge");
+            if(badge){
+              const isProd = safeStr(res.origen||votante.origen).toUpperCase()==="PROD";
+              badge.className = (isProd?"badge-prod":"badge-test")+" px-3 py-1 rounded-full text-xs font-bold text-white shadow";
+              badge.textContent = isProd?"✅ Producción":"🧪 Prueba";
+            }
+
+            document.getElementById("dpiGate").classList.add("hidden");
+            document.getElementById("appContent").classList.remove("hidden");
+            cargarDatosVisualizacion();
+            actualizarProgreso();
+            window.scrollTo({top:0,behavior:"smooth"});
+            // ✅ Si ya votó todo, bloquear tab de votación permanentemente
+            verificarBloqueoTotal();
+          } else {
+            errP.textContent = (res && res.message) ? res.message : "❌ No fue posible validar su DPI";
+            errDiv.classList.remove("hidden"); input.focus();
+          }
+        })
+        .withFailureHandler(function(err){
+          btn.disabled=false; btn.innerHTML=orig;
+          errP.textContent = "❌ Error de conexión: " + safeStr(err&&err.message?err.message:err);
+          errDiv.classList.remove("hidden");
+        })
+        .validarDPI(dpi, votante.email);
+    }
+
+    // ====== TABS ======
+    function cambiarTab(tab){
+      ["visual","actas","votar"].forEach(function(t){
+        document.getElementById("view"+t.charAt(0).toUpperCase()+t.slice(1)).classList.add("hidden");
+        const btn = document.getElementById("btnTab"+t.charAt(0).toUpperCase()+t.slice(1));
+        if(btn) btn.className = btn.className.replace("tab-active","tab-inactive");
+      });
+
+      if(tab==="votar" && document.getElementById("btnTabVotar").disabled){
+        showAlert("⚠️ Primero revise la información y haga clic en \"Continuar a Votación\".");
+        document.getElementById("viewVisual").classList.remove("hidden");
+        document.getElementById("btnTabVisual").className = document.getElementById("btnTabVisual").className.replace("tab-inactive","tab-active");
+        return;
+      }
+
+      document.getElementById("view"+tab.charAt(0).toUpperCase()+tab.slice(1)).classList.remove("hidden");
+      const btnActivo = document.getElementById("btnTab"+tab.charAt(0).toUpperCase()+tab.slice(1));
+      if(btnActivo) btnActivo.className = btnActivo.className.replace("tab-inactive","tab-active");
+
+      if(tab==="votar"){
+        setTimeout(function(){ aplicarBloqueosPrevios(); actualizarProgreso(); instalarVisorDocumentosEnVotacionOficial_(); }, 50);
+      }
+      if(tab==="actas"){
+        cargarActasConsejo(false);
+      }
+      window.scrollTo({top:0,behavior:"smooth"});
+    }
+
+    function habilitarVotacion(){
+      if(window.__revisionCargando){ showAlert("⏳ Espere a que termine de cargar la revisión antes de continuar."); return; }
+      const btn = document.getElementById("btnTabVotar");
+      btn.disabled = false;
+      btn.classList.remove("opacity-50","cursor-not-allowed");
+      const badge = document.getElementById("tabLockBadge");
+      if(badge) badge.remove();
+      btn.innerHTML = "<span>🗳️</span><span>Votación Oficial</span>";
+      setTimeout(instalarVisorDocumentosEnVotacionOficial_, 80);
+      showAlert("✅ Pestaña de votación habilitada.", function(){ cambiarTab("votar"); });
+    }
+
+    // ====== BLOQUEO TOTAL (ya votó todo) ======
+    function verificarBloqueoTotal(){
+      if(!total || !votosPrevios) return;
+      const prevCount = countPrevios();
+      if(prevCount < total) return; // Aún hay pendientes, no bloquear
+
+      // El votante ya emitió todos sus votos — bloquear tab de Votación definitivamente
+      const btnVotar = document.getElementById("btnTabVotar");
+      if(btnVotar){
+        btnVotar.disabled = true;
+        btnVotar.innerHTML =
+          '<span>🔒</span><span>Votación completada</span>'+
+          '<span class="ml-2 px-2 py-0.5 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded-full text-xs font-bold">✅ Votación completa</span>';
+        btnVotar.classList.add("opacity-60","cursor-not-allowed");
+        btnVotar.title = "Ya emitió todos sus votos para esta reunión";
+      }
+
+      // Mostrar aviso en la tab de revisión
+      const aviso = document.getElementById("avisoBloqueadoCompleto");
+      if(aviso) aviso.classList.remove("hidden");
+    }
+
+    // ====== BLOQUEOS POR VOTOS PREVIOS ======
+    // Clave: "registro::tipoDecision"
+    function countPrevios(){
+      try{ return votosPrevios ? Object.keys(votosPrevios).length : 0; }catch(e){ return 0; }
+    }
+
+    function aplicarBloqueosPrevios(){
+      if(!votosPrevios) return;
+      for(let i=0; i<total; i++){
+        const hidden = document.getElementById("voto_"+i);
+        if(!hidden) continue;
+        const reg  = hidden.dataset.registro;
+        const tipo = hidden.dataset.tipo;
+        const clave = claveVoto(reg, tipo);
+        const prev = votosPrevios[clave];
+        if(!prev) continue;
+
+        const card = document.getElementById("card_"+i);
+        if(card) card.classList.add("card-bloqueada");
+
+        // Deshabilitar botones de voto
+        const opts = card ? card.querySelectorAll(".voto-option") : [];
+        opts.forEach(function(b){ b.disabled=true; b.classList.add("opacity-50","cursor-not-allowed"); b.onclick=null; });
+
+        // Deshabilitar textarea
+        const ta = document.getElementById("comentarios_"+i);
+        if(ta){ ta.value=prev.comentario||""; ta.disabled=true; ta.classList.add("opacity-60"); }
+
+        // Ocultar aviso obligatorio
+        const req = document.getElementById("required_"+i);
+        if(req) req.classList.add("hidden");
+
+        // Mostrar estado completado
+        const st = document.getElementById("estado_"+i);
+        if(st){
+          let ts="";
+          try{ if(prev.timestamp){ const d=new Date(prev.timestamp); if(!isNaN(d.getTime())) ts="🕒 "+d.toLocaleString("es-ES"); } }catch(e){}
+          st.className="mt-4 p-3 rounded-lg border bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300";
+          st.innerHTML=
+            '<p class="text-sm font-bold flex items-center">'+
+              '<span class="mr-2 text-lg">✅</span>'+
+              '<span>Voto registrado: '+escHtml(prev.voto||"")+'</span>'+
+            '</p>'+
+            (ts?'<p class="text-xs opacity-80 mt-1">'+escHtml(ts)+'</p>':'')+
+            '<p class="text-xs mt-1 text-gray-500 dark:text-gray-400">🔒 Esta decisión ya fue votada en una sesión anterior</p>';
+        }
+      }
+    }
+
+
+    // ====== ACTAS DEL CONSEJO ======
+    let actasConsejo = [];
+    let actasConsejoCargadas = false;
+    let actaSeleccionadaId = "";
+
+    function cargarActasConsejo(forzar){
+      if(actasConsejoCargadas && !forzar){
+        renderizarListaActasConsejo(actasConsejo);
+        return;
+      }
+
+      const lista = document.getElementById("listaActasConsejo");
+      const contador = document.getElementById("contadorActas");
+      const estado = document.getElementById("actasEstado");
+
+      if(lista){
+        lista.innerHTML =
+          '<div class="text-center py-10">'+
+            '<div class="inline-block w-9 h-9 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-3"></div>'+
+            '<p class="text-sm text-gray-500 dark:text-gray-400">Cargando documentos...</p>'+
+          '</div>';
+      }
+      if(contador) contador.textContent = "Cargando actas...";
+      if(estado) estado.classList.add("hidden");
+
+      google.script.run
+        .withSuccessHandler(function(res){
+          actasConsejoCargadas = true;
+
+          if(!res || res.success === false){
+            const msg = res && res.message ? res.message : "No fue posible cargar las actas.";
+            mostrarEstadoActas("error", msg);
+            actasConsejo = [];
+            renderizarListaActasConsejo([]);
+            return;
+          }
+
+          actasConsejo = Array.isArray(res.data) ? res.data : [];
+          renderizarListaActasConsejo(actasConsejo);
+
+          if(actasConsejo.length && !actaSeleccionadaId){
+            seleccionarActaConsejo(actasConsejo[0].id);
+          }
+        })
+        .withFailureHandler(function(err){
+          actasConsejoCargadas = false;
+          mostrarEstadoActas("error", "Error de conexión al cargar actas: " + safeStr(err && err.message ? err.message : err));
+          actasConsejo = [];
+          renderizarListaActasConsejo([]);
+        })
+        .obtenerActasConsejo();
+    }
+
+    function mostrarEstadoActas(tipo, mensaje){
+      const estado = document.getElementById("actasEstado");
+      if(!estado) return;
+      const isError = tipo === "error";
+      estado.className = (isError
+        ? "bg-red-50 dark:bg-red-900/30 border-l-4 border-red-500 text-red-800 dark:text-red-200"
+        : "bg-blue-50 dark:bg-blue-900/30 border-l-4 border-blue-500 text-blue-800 dark:text-blue-200"
+      ) + " rounded-r-xl p-5 shadow-sm";
+      estado.innerHTML =
+        '<div class="flex items-start gap-3">'+
+          '<span class="text-2xl">'+(isError?'⚠️':'ℹ️')+'</span>'+
+          '<p class="text-sm font-medium">'+escHtml(mensaje)+'</p>'+
+        '</div>';
+      estado.classList.remove("hidden");
+    }
+
+    function filtrarActasConsejo(){
+      const q = safeStr((document.getElementById("buscadorActas") || {}).value || "").toLowerCase();
+      const filtradas = actasConsejo.filter(function(a){
+        return safeStr(a.nombre).toLowerCase().indexOf(q) !== -1;
+      });
+      renderizarListaActasConsejo(filtradas);
+    }
+
+    function renderizarListaActasConsejo(items){
+      const lista = document.getElementById("listaActasConsejo");
+      const contador = document.getElementById("contadorActas");
+      if(contador){
+        const totalReal = Array.isArray(actasConsejo) ? actasConsejo.length : 0;
+        const totalFiltro = Array.isArray(items) ? items.length : 0;
+        contador.textContent = totalFiltro + " de " + totalReal + " acta(s) disponibles";
+      }
+      if(!lista) return;
+
+      if(!items || !items.length){
+        lista.innerHTML =
+          '<div class="text-center py-10 px-4">'+
+            '<div class="text-5xl mb-3">📭</div>'+
+            '<p class="text-sm font-bold text-gray-700 dark:text-gray-200">No hay actas para mostrar</p>'+
+            '<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Verifique la carpeta configurada o el filtro de búsqueda.</p>'+
+          '</div>';
+        return;
+      }
+
+      lista.innerHTML = items.map(function(a, idx){
+        const active = a.id === actaSeleccionadaId;
+        return ''+
+          '<button type="button" onclick="seleccionarActaConsejo(\''+escHtml(a.id)+'\')" '+
+            'class="acta-card '+(active?'acta-card-active':'bg-white dark:bg-gray-900 hover:bg-blue-50 dark:hover:bg-gray-700')+' w-full text-left border-2 border-gray-200 dark:border-gray-700 rounded-xl p-4 shadow-sm">'+
+            '<div class="flex items-start gap-3">'+
+              '<span class="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-200 text-xl flex-shrink-0">📄</span>'+
+              '<div class="min-w-0 flex-1">'+
+                '<p class="font-bold text-sm text-gray-900 dark:text-white leading-snug break-words">'+escHtml(a.nombre||("Acta "+(idx+1)))+'</p>'+
+                '<p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Actualizado: '+escHtml(a.actualizadoTexto||"Sin fecha")+'</p>'+
+                '<span class="inline-flex mt-2 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">Solo vista</span>'+
+              '</div>'+
+            '</div>'+
+          '</button>';
+      }).join("");
+    }
+
+    function seleccionarActaConsejo(id){
+      const acta = actasConsejo.find(function(a){ return a.id === id; });
+      if(!acta){
+        showAlert("⚠️ No se encontró el acta seleccionada.");
+        return;
+      }
+
+      actaSeleccionadaId = id;
+      renderizarListaActasConsejo(getActasFiltradasActuales_());
+
+      const header = document.getElementById("actaPreviewHeader");
+      const cont = document.getElementById("actaPreviewContainer");
+
+      if(header){
+        header.innerHTML =
+          '<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">'+
+            '<div>'+
+              '<h3 class="font-extrabold text-gray-900 dark:text-white flex items-center gap-2">'+
+                '<span>👁️</span><span>'+escHtml(acta.nombre||"Acta del Consejo")+'</span>'+
+              '</h3>'+
+              '<p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Última actualización: '+escHtml(acta.actualizadoTexto||"Sin fecha")+'</p>'+
+            '</div>'+
+            '<span class="inline-flex items-center justify-center px-3 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold">🔒 Modo solo vista</span>'+
+          '</div>';
+      }
+
+      if(cont){
+        cont.innerHTML =
+          '<div class="rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-white">'+
+            '<iframe class="acta-preview-frame" src="'+escHtml(acta.previewUrl)+'" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>'+
+          '</div>'+
+          '<p class="text-xs text-center text-gray-500 dark:text-gray-400 mt-3">Vista restringida desde el sistema. Se bloquea apertura externa, pantalla completa y enlaces de descarga desde esta vista.</p>';
+      }
+    }
+
+    function getActasFiltradasActuales_(){
+      const q = safeStr((document.getElementById("buscadorActas") || {}).value || "").toLowerCase();
+      if(!q) return actasConsejo;
+      return actasConsejo.filter(function(a){
+        return safeStr(a.nombre).toLowerCase().indexOf(q) !== -1;
+      });
+    }
+
+
+    // ====== VISUALIZACIÓN (TAB REVISIÓN) ======
+    function cargarDatosVisualizacion(){
+      const container = document.getElementById("containerVisualizacion");
+      const btnContinuar = document.getElementById("btnContinuarVotacion");
+      const btnTabActas = document.getElementById("btnTabActas");
+      const btnTabVotar = document.getElementById("btnTabVotar");
+
+      window.__revisionCargando = true;
+      container.innerHTML = spinnerHTML_("Cargando información en modo rápido...");
+
+      if(btnContinuar){
+        btnContinuar.disabled = true;
+        btnContinuar.dataset.originalHtml = btnContinuar.dataset.originalHtml || btnContinuar.innerHTML;
+        btnContinuar.innerHTML = "<div class='loading-spinner inline-block mr-2'></div>Cargando revisión...";
+      }
+      if(btnTabActas) btnTabActas.disabled = true;
+      if(btnTabVotar) btnTabVotar.disabled = true;
+
+      const inicioCarga = Date.now();
+
+      google.script.run
+        .withSuccessHandler(function(data){
+          window.__revisionCargando = false;
+
+          if(btnContinuar){
+            btnContinuar.innerHTML = btnContinuar.dataset.originalHtml || "<span>🗳️</span><span>Continuar a Votación</span>";
+            btnContinuar.disabled = false;
+          }
+          if(btnTabActas) btnTabActas.disabled = false;
+          // Votación se mantiene bloqueada hasta que el usuario presione Continuar a Votación.
+          if(btnTabVotar) btnTabVotar.disabled = true;
+
+          try{
+            if(!data){ container.innerHTML = errBoxHTML_("❌ Sin Datos","El servidor no devolvió información."); return; }
+            if(data.success===false){ container.innerHTML = errBoxHTML_("❌ Error",safeStr(data.message,"Error desconocido")); return; }
+            if(!Array.isArray(data.stats)) data.stats=[];
+            if(!data.dudas||typeof data.dudas!=="object") data.dudas={};
+            renderizarVisualizacion(data);
+
+            const ms = data.tiempoMs || (Date.now() - inicioCarga);
+            console.log("Vista de revisión cargada en", ms, "ms", data.fromCache ? "desde cache" : "desde servidor");
+          }catch(e){
+            container.innerHTML = errBoxHTML_("💥 Error Interno",safeStr(e.message,"Error procesando respuesta"));
+          }
+        })
+        .withFailureHandler(function(err){
+          window.__revisionCargando = false;
+          if(btnContinuar){
+            btnContinuar.innerHTML = btnContinuar.dataset.originalHtml || "<span>🗳️</span><span>Continuar a Votación</span>";
+            btnContinuar.disabled = false;
+          }
+          if(btnTabActas) btnTabActas.disabled = false;
+          if(btnTabVotar) btnTabVotar.disabled = true;
+
+          container.innerHTML = errBoxHTML_("🔌 Error de Conexión","No se pudo conectar con el servidor: " + safeStr(err && err.message ? err.message : err));
+        })
+        .obtenerDatosVisualizacionRapida(reunion);
+    }
+
+    function spinnerHTML_(msg){
+      return '<div class="text-center py-16">'+
+        '<div class="inline-block w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-4"></div>'+
+        '<p class="text-gray-500 dark:text-gray-400 font-medium">'+escHtml(msg)+'</p></div>';
+    }
+    function errBoxHTML_(title, msg){
+      return '<div class="bg-red-50 dark:bg-red-900/30 border-l-4 border-red-500 p-6 rounded-r-xl">'+
+        '<h3 class="font-bold text-red-800 dark:text-red-200 mb-2">'+escHtml(title)+'</h3>'+
+        '<p class="text-red-700 dark:text-red-300">'+escHtml(msg)+'</p>'+
+        '<button onclick="cargarDatosVisualizacion()" class="mt-3 px-4 py-2 bg-red-600 text-white rounded-lg text-sm">🔄 Reintentar</button></div>';
+    }
+
+    function renderizarVisualizacion(data){
+      const container = document.getElementById("containerVisualizacion");
+      const stats  = Array.isArray(data.stats) ? data.stats : [];
+      const dudas  = (data.dudas&&typeof data.dudas==="object") ? data.dudas : {};
+
+      if(!Array.isArray(decisiones)||decisiones.length===0){
+        container.innerHTML='<div class="text-center py-16"><p class="text-gray-500">📭 No hay decisiones</p></div>';
+        return;
+      }
+
+      const mapStats = {};
+      // ✅ Indexar por clave compuesta registro::tipoDecision
+      stats.forEach(function(s){
+        if(s&&s.registro){
+          var clave = s.clave || (s.registro + "::" + (s.tipoDecision||""));
+          mapStats[clave] = s;
+        }
+      });
+
+      let html="";
+      decisiones.forEach(function(d,idx){
+        if(!d||!d.registroAcreditacion) return;
+        // ✅ Clave compuesta: stats y dudas separados por registro + tipoDecision
+        const claveDec  = (d.registroAcreditacion||"") + "::" + (d.tipoDecision||"");
+        const st    = mapStats[claveDec] || {votos:{aFavor:0,enContra:0,abstencion:0},comentarios:[]};
+        st.votos    = st.votos||{aFavor:0,enContra:0,abstencion:0};
+        st.comentarios = Array.isArray(st.comentarios)?st.comentarios:[];
+        const dudasItem = Array.isArray(dudas[claveDec])?dudas[claveDec]:[];
+
+        const aF=safeNum(st.votos.aFavor), eC=safeNum(st.votos.enContra), ab=safeNum(st.votos.abstencion);
+        const totalV=aF+eC+ab;
+
+        let resClase="resultado-empate", resTxt="Sin votos aún", resIco="⚖️";
+        if(totalV>0){
+          if(aF>eC&&aF>ab){resClase="resultado-aprobado";resTxt="Tendencia: A Favor";resIco="✅";}
+          else if(eC>aF&&eC>ab){resClase="resultado-rechazado";resTxt="Tendencia: En Contra";resIco="❌";}
+          else {resClase="resultado-empate";resTxt="Empate o sin mayoría";resIco="⚖️";}
+        }
+
+        let chatHTML="";
+        dudasItem.forEach(function(msg){
+          if(!msg||!msg.usuario||!msg.mensaje) return;
+          const isMe=safeStr(msg.usuario)===safeStr(votante.nombre);
+          const cls=isMe?"chat-user":"chat-other";
+          const ico=(safeStr(msg.tipo)==="Respuesta")?"🎓":"👤";
+          let tiempo="Sin hora";
+          try{ if(msg.timestamp){ const f=new Date(msg.timestamp); if(!isNaN(f.getTime())) tiempo=f.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}); } }catch(e){}
+          chatHTML+='<div class="chat-bubble '+cls+'">'+
+            '<div class="flex items-center text-xs opacity-75 mb-1 space-x-2">'+
+              '<span>'+ico+' '+escHtml(msg.usuario)+'</span><span>•</span>'+
+              '<span>'+escHtml(msg.rol||"Sin rol")+'</span><span>•</span>'+
+              '<span>'+escHtml(tiempo)+'</span>'+
+            '</div>'+
+            '<div>'+escHtml(msg.mensaje)+'</div></div>';
+        });
+        if(!chatHTML) chatHTML='<div class="text-center text-gray-400 dark:text-gray-500 text-sm py-6 italic">💬 No hay consultas aún.</div>';
+
+        let comentariosHTML="";
+        if(st.comentarios.length){
+          comentariosHTML='<div class="mt-4"><h5 class="text-xs font-bold text-gray-500 dark:text-gray-400 mb-2">💬 Comentarios de votantes:</h5>'+
+            '<div class="space-y-2 max-h-32 overflow-y-auto">'+
+            st.comentarios.map(function(c){
+              return '<div class="bg-gray-100 dark:bg-gray-700 rounded p-2 text-xs">'+
+                '<p class="text-gray-800 dark:text-gray-200">"'+escHtml(c.comentario||"")+'"</p>'+
+                '<p class="text-gray-500 text-xs mt-1">— '+escHtml(c.institucion||"")+'</p></div>';
+            }).join("")+'</div></div>';
+        }
+
+        const regEsc=escHtml(d.registroAcreditacion);
+
+        html+=
+          '<div class="bg-white dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-700 rounded-xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden card-hover mb-6">'+
+          // Header card
+          '<div class="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 p-6 border-b-2 border-gray-200 dark:border-gray-600">'+
+            '<div class="flex flex-col sm:flex-row justify-between items-start gap-4">'+
+              '<div class="flex-1">'+
+                '<div class="flex items-center space-x-3 mb-2">'+
+                  '<span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-sm">'+(idx+1)+'</span>'+
+                  '<h3 class="font-bold text-xl text-gray-900 dark:text-white">'+regEsc+'</h3>'+
+                '</div>'+
+                '<p class="text-lg font-medium text-gray-800 dark:text-gray-200 mb-1">'+escHtml(d.nombreEstablecimiento||"Sin nombre")+'</p>'+
+                '<div class="flex flex-wrap gap-2 mt-2">'+
+                  '<span class="px-3 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-full text-xs font-medium">'+escHtml(d.tipoDecision||"Sin tipo")+'</span>'+
+                  '<span class="px-3 py-1 bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 rounded-full text-xs font-medium">'+escHtml(d.esquema||"Sin esquema")+'</span>'+
+                '</div>'+
+              '</div>'+
+              '<button type="button" onclick="abrirVisorDocumentosDecision('+idx+', \'revision\')" class="docs-open-btn"><span>📂</span><span>Documentación</span></button>'+
+            '</div>'+
+          '</div>'+
+          // Grid stats + chat
+          '<div class="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-gray-200 dark:divide-gray-700">'+
+            '<div class="p-6 space-y-4">'+
+              '<h4 class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center"><span class="mr-2">📊</span>Tendencia de Votación</h4>'+
+              '<div class="'+resClase+' rounded-xl p-4 mb-4">'+
+                '<div class="flex items-center justify-between">'+
+                  '<span class="font-bold text-lg">'+resIco+' '+resTxt+'</span>'+
+                  '<span class="text-sm opacity-75">Total: '+totalV+' votos</span>'+
+                '</div>'+
+              '</div>'+
+              '<div class="grid grid-cols-3 gap-3">'+
+                '<div class="bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg p-3 text-center">'+
+                  '<div class="text-2xl font-bold text-green-700 dark:text-green-400">'+aF+'</div>'+
+                  '<div class="text-xs text-green-600 dark:text-green-300 font-medium mt-1">✅ A Favor</div></div>'+
+                '<div class="bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 rounded-lg p-3 text-center">'+
+                  '<div class="text-2xl font-bold text-red-700 dark:text-red-400">'+eC+'</div>'+
+                  '<div class="text-xs text-red-600 dark:text-red-300 font-medium mt-1">❌ En Contra</div></div>'+
+                '<div class="bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-lg p-3 text-center">'+
+                  '<div class="text-2xl font-bold text-yellow-700 dark:text-yellow-400">'+ab+'</div>'+
+                  '<div class="text-xs text-yellow-600 dark:text-yellow-300 font-medium mt-1">🤷 Abstención</div></div>'+
+              '</div>'+
+              comentariosHTML+
+            '</div>'+
+            // Panel de dudas
+            '<div class="p-6 bg-gray-50/50 dark:bg-gray-800/50 flex flex-col" style="min-height:350px">'+
+              '<div class="flex items-center justify-between mb-3">'+
+                '<h4 class="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center"><span class="mr-2">💬</span>Panel de Consultas</h4>'+
+                '<span class="text-xs px-2 py-1 bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 rounded-full font-medium">📧 Notifica a Admin</span>'+
+              '</div>'+
+              '<div id="chat_box_'+idx+'" class="flex-1 overflow-y-auto mb-4 p-3 border-2 border-gray-200 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-900" style="max-height:250px">'+chatHTML+'</div>'+
+              '<div class="relative">'+
+                '<input type="text" id="input_duda_'+idx+'" '+
+                  'class="w-full text-sm border-2 border-gray-300 dark:border-gray-600 rounded-full pl-4 pr-12 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-all" '+
+                  'placeholder="Escribe tu consulta aquí..." '+
+                  'onkeypress="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();enviarDuda('+idx+',\''+regEsc.replace(/'/g,"&#39;")+'\');}" >'+
+                '<button onclick="enviarDuda('+idx+',\''+regEsc.replace(/'/g,"&#39;")+'\')" '+
+                  'class="absolute right-1.5 top-1.5 p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full transition-colors shadow-md" title="Enviar consulta">'+
+                  '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>'+
+                '</button>'+
+              '</div>'+
+              '<p class="text-xs text-gray-500 dark:text-gray-400 mt-2 text-center">ℹ️ Sus consultas serán notificadas al equipo administrativo</p>'+
+            '</div>'+
+          '</div>'+
+          '</div>';
+      });
+      container.innerHTML = html;
+    }
+
+    // ====== ENVIAR DUDA ======
+    function enviarDuda(index, registro){
+      const input   = document.getElementById("input_duda_"+index);
+      const mensaje = safeStr(input.value);
+      if(!mensaje){ showAlert("⚠️ Debe escribir un mensaje antes de enviar"); return; }
+
+      const chatBox = document.getElementById("chat_box_"+index);
+      const tempId  = "temp_"+Date.now();
+      chatBox.insertAdjacentHTML("beforeend",
+        '<div id="'+tempId+'" class="chat-bubble chat-user opacity-60">'+
+          '<div class="text-xs mb-1 flex items-center space-x-2"><div class="loading-spinner" style="width:12px;height:12px;border-width:2px"></div><span>Enviando...</span></div>'+
+          '<div>'+escHtml(mensaje)+'</div></div>');
+      chatBox.scrollTop=chatBox.scrollHeight;
+      input.value=""; input.disabled=true;
+
+      const decisionItem = decisiones[index] || {};
+      const payload={
+        reunion:reunion, registro:registro,
+        tipoDecision: safeStr(decisionItem.tipoDecision||""),
+        usuario:safeStr(votante.nombre), rol:safeStr(votante.rol),
+        email:safeStr(votante.email), mensaje:mensaje, tipo:"Pregunta"
+      };
+
+      google.script.run
+        .withSuccessHandler(function(res){
+          input.disabled=false;
+          const bur=document.getElementById(tempId);
+          if(res&&res.success&&res.duda){
+            const tiempo=new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});
+            bur.classList.remove("opacity-60");
+            bur.innerHTML=
+              '<div class="flex items-center text-xs opacity-75 mb-1 space-x-2">'+
+                '<span>👤 '+escHtml(res.duda.usuario||"Usuario")+'</span><span>•</span>'+
+                '<span>'+escHtml(res.duda.rol||"Sin rol")+'</span><span>•</span>'+
+                '<span>'+escHtml(tiempo)+'</span></div>'+
+              '<div>'+escHtml(res.duda.mensaje||mensaje)+'</div>';
+          } else {
+            const msg=(res&&res.message)?res.message:"Error desconocido";
+            bur.innerHTML='<span class="text-red-500 text-xs">❌ '+escHtml(msg)+'</span>';
+            setTimeout(function(){ if(bur&&bur.parentNode) bur.remove(); },5000);
+            showAlert("❌ Error al enviar: "+msg);
+          }
+          chatBox.scrollTop=chatBox.scrollHeight;
+        })
+        .withFailureHandler(function(err){
+          input.disabled=false;
+          const bur=document.getElementById(tempId);
+          bur.innerHTML='<span class="text-red-500 text-xs">❌ Error de conexión</span>';
+          setTimeout(function(){ if(bur&&bur.parentNode) bur.remove(); },3000);
+          showAlert("❌ Error al enviar consulta: "+safeStr(err&&err.message?err.message:err));
+        })
+        .registrarDuda(payload);
+    }
+
+    // ====== SELECCIÓN DE VOTO ======
+    function seleccionarVoto(index, decision, btn){
+      const hidden = document.getElementById("voto_"+index);
+      if(!hidden) return;
+      const reg  = hidden.dataset.registro;
+      const tipo = hidden.dataset.tipo;
+      const clave = claveVoto(reg, tipo);
+
+      if(votosPrevios && votosPrevios[clave]){
+        showAlert("🔒 Esta decisión ya fue votada y está bloqueada.");
+        return;
+      }
+
+      const card   = document.getElementById("card_"+index);
+      const opts   = card.querySelectorAll(".voto-option");
+      // Limpiar selección previa
+      opts.forEach(function(o){
+        o.classList.remove("voto-selected","bg-green-100","bg-red-100","bg-yellow-100",
+          "dark:bg-green-900/30","dark:bg-red-900/30","dark:bg-yellow-900/30",
+          "border-green-500","border-red-500","border-yellow-500","ring-2","ring-green-300","ring-red-300","ring-yellow-300");
+      });
+
+      // Aplicar clase según decisión
+      const colorMap={
+        "A favor":    "voto-selected bg-green-100 dark:bg-green-900/30 border-green-500 ring-2 ring-green-300",
+        "En Contra":  "voto-selected bg-red-100 dark:bg-red-900/30 border-red-500 ring-2 ring-red-300",
+        "Abstención": "voto-selected bg-yellow-100 dark:bg-yellow-900/30 border-yellow-500 ring-2 ring-yellow-300"
+      };
+      btn.className = btn.className+" "+(colorMap[decision]||"");
+      hidden.value  = decision;
+
+      const com = safeStr((document.getElementById("comentarios_"+index)||{}).value||"");
+      votosSeleccionados[index]={
+        registroAcreditacion: reg,
+        tipoDecision:         tipo,
+        decision:             decision,
+        comentarios:          com
+      };
+
+      // Estado
+      const estadoEl = document.getElementById("estado_"+index);
+      const reqEl    = document.getElementById("required_"+index);
+      const iconos   = {"A favor":"✅","En Contra":"❌","Abstención":"🤷"};
+      const colores  = {
+        "A favor":    "text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800",
+        "En Contra":  "text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800",
+        "Abstención": "text-yellow-600 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800"
+      };
+      if(estadoEl){
+        estadoEl.className="mt-4 p-3 rounded-lg border "+(colores[decision]||"");
+        estadoEl.innerHTML=
+          '<p class="text-sm font-bold flex items-center">'+
+            '<span class="mr-2 text-lg">'+(iconos[decision]||"")+'</span>'+
+            '<span>Voto seleccionado: '+escHtml(decision)+'</span></p>';
+      }
+      if(reqEl) reqEl.classList.add("hidden");
+      actualizarProgreso();
+    }
+
+    // ====== PROGRESO ======
+    function actualizarProgreso(){
+      const prevCount   = countPrevios();
+      const selCount    = Object.keys(votosSeleccionados).length;
+      const completados = Math.min(prevCount + selCount, total);
+      const pendientes  = total - completados;
+      const pct         = total ? (completados/total)*100 : 0;
+
+      const barra = document.getElementById("barraProgreso");
+      if(barra) barra.style.width = pct+"%";
+
+      const tp = document.getElementById("textoProgreso");
+      if(tp) tp.textContent = completados+" de "+total+" completados";
+
+      const tr = document.getElementById("textoResumenFooter");
+      if(tr) tr.textContent = selCount+" seleccionados para enviar · "+pendientes+" pendientes";
+
+      const bl = document.getElementById("resumenBloqueados");
+      if(bl && prevCount>0) bl.textContent = "✅ "+prevCount+" ya votado(s) en sesiones anteriores · "+pendientes+" pendiente(s)";
+
+      // Botón enviar: habilitar con ≥1 seleccionado
+      const btnEnviar = document.getElementById("btnEnviar");
+      if(btnEnviar) btnEnviar.disabled = (selCount < 1);
+
+      // Si ya completó todo, verificar bloqueo total
+      if(completados >= total && total > 0) verificarBloqueoTotal();
+
+      // Avisos "obligatorio"
+      for(let i=0; i<total; i++){
+        const req = document.getElementById("required_"+i);
+        if(!req) continue;
+        const hid  = document.getElementById("voto_"+i);
+        const reg  = hid ? hid.dataset.registro : "";
+        const tipo = hid ? hid.dataset.tipo : "";
+        const clave = claveVoto(reg, tipo);
+        const yaPrevio = votosPrevios && votosPrevios[clave];
+        if(yaPrevio || votosSeleccionados[i]) req.classList.add("hidden");
+        else req.classList.remove("hidden");
+      }
+    }
+
+    // ====== VALIDAR Y ENVIAR (PARCIAL) ======
+    function validarYEnviar(){
+      // Actualizar comentarios
+      Object.keys(votosSeleccionados).forEach(function(k){
+        const ta = document.getElementById("comentarios_"+k);
+        if(ta) votosSeleccionados[k].comentarios = safeStr(ta.value);
+      });
+
+      const selCount  = Object.keys(votosSeleccionados).length;
+      if(selCount < 1){ showAlert("⚠️ Seleccione al menos 1 voto para enviar."); return; }
+
+      const pendientes = total - Math.min(countPrevios()+selCount, total);
+
+      showConfirm(
+        "¿Enviar "+selCount+" voto(s) ahora?\n\n"+
+        "Pendientes después: "+pendientes+"\n\n"+
+        (pendientes>0?"Puede continuar más tarde con el mismo enlace.\n\n":"✅ Completará todos los votos.\n\n")+
+        "⚠️ Los votos enviados NO pueden modificarse.",
+        function(){ enviarVotos(); }
+      );
+    }
+
+    function enviarVotos(){
+      const btn = document.getElementById("btnEnviar");
+      btn.disabled=true;
+      btn.innerHTML="<div class='loading-spinner inline-block mr-2'></div>Enviando...";
+
+      const estadoDiv=document.getElementById("estadoEnvio");
+      estadoDiv.classList.remove("hidden");
+      estadoDiv.innerHTML=
+        '<div class="bg-blue-50 dark:bg-blue-900/30 border-2 border-blue-200 dark:border-blue-700 text-blue-800 dark:text-blue-200 rounded-xl p-8 text-center shadow-lg">'+
+          '<div class="flex items-center justify-center mb-4"><div class="loading-spinner mr-4"></div><span class="text-lg font-bold">Enviando votos...</span></div>'+
+          '<p class="text-sm">Por favor espere mientras procesamos su envío</p></div>';
+
+      const payload={
+        votante:votante,
+        reunion:reunion,
+        linkVotacion:linkVotacion,
+        votos:Object.keys(votosSeleccionados).map(function(k){ return votosSeleccionados[k]; })
+      };
+
+      google.script.run
+        .withSuccessHandler(function(res){
+          estadoDiv.classList.add("hidden");
+          if(res&&res.success){
+            if(res.votosPrevios&&typeof res.votosPrevios==="object") votosPrevios=res.votosPrevios;
+            mostrarPantallaExito(res);
+          } else {
+            mostrarResultadoError(safeStr(res&&res.message?res.message:"Error desconocido"));
+            btn.disabled=false;
+            btn.innerHTML="<span>🚀</span><span>Reintentar</span>";
+          }
+        })
+        .withFailureHandler(function(err){
+          estadoDiv.classList.add("hidden");
+          mostrarResultadoError("Error de conexión: "+safeStr(err&&err.message?err.message:err));
+          btn.disabled=false;
+          btn.innerHTML="<span>🚀</span><span>Reintentar</span>";
+        })
+        .procesarVotos(payload);
+    }
+
+    // ====== PANTALLA DE ÉXITO ======
+    function mostrarPantallaExito(res){
+      const pendientes = Array.isArray(res.pendientes) ? res.pendientes : [];
+      const duplicados = Array.isArray(res.duplicados) ? res.duplicados : [];
+      const link       = safeStr(res.linkContinuar || linkVotacion);
+      const enviados   = Object.keys(votosSeleccionados).map(function(k){ return votosSeleccionados[k]; });
+      votosSeleccionados = {};
+
+      const listaHTML = enviados.map(function(v){
+        const ico = {'A favor':'✅','En Contra':'❌','Abstención':'🤷'}[v.decision]||'📌';
+        return '<li class="mb-3 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg border border-gray-200 dark:border-gray-600">'+
+          '<div class="flex items-start space-x-3">'+
+            '<span class="text-xl mt-0.5">'+ico+'</span>'+
+            '<div>'+
+              '<p class="font-bold text-sm text-gray-900 dark:text-white">'+escHtml(v.registroAcreditacion)+' — '+escHtml(v.decision)+'</p>'+
+              '<p class="text-xs text-gray-500 dark:text-gray-400">'+escHtml(v.tipoDecision||"")+'</p>'+
+              (v.comentarios?'<p class="text-xs text-blue-700 dark:text-blue-300 mt-1 italic">💬 '+escHtml(v.comentarios)+'</p>':'')+
+            '</div>'+
+          '</div>'+
+        '</li>';
+      }).join("");
+
+      const dupHtml = duplicados.length
+        ? '<div class="mt-4 p-4 bg-yellow-50 dark:bg-yellow-900/20 border-l-4 border-yellow-500 rounded-r">'+
+            '<p class="text-sm font-bold text-yellow-800 dark:text-yellow-200">⚠️ Duplicados ignorados (ya votados)</p>'+
+            '<p class="text-sm text-yellow-700 dark:text-yellow-300">'+escHtml(duplicados.join(", "))+'</p></div>'
+        : '';
+
+      const pendHtml = pendientes.length
+        ? '<div class="mt-4 p-4 bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500 rounded-r">'+
+            '<p class="text-sm font-bold text-blue-800 dark:text-blue-200">📌 Decisiones pendientes ('+pendientes.length+')</p>'+
+            '<p class="text-sm text-blue-700 dark:text-blue-300">'+escHtml(pendientes.join(", "))+'</p>'+
+            '<p class="text-xs text-blue-600 dark:text-blue-400 mt-1">Puede continuar votando en cualquier momento.</p>'+
+          '</div>'
+        : '<div class="mt-4 p-4 bg-green-50 dark:bg-green-900/20 border-l-4 border-green-500 rounded-r">'+
+            '<p class="text-sm font-bold text-green-800 dark:text-green-200">🎉 ¡Ha completado todos sus votos!</p></div>';
+
+      const emailBadge = res.emailEnviado
+        ? '<div class="mt-4 p-3 bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 rounded-lg flex items-center space-x-2">'+
+            '<span class="text-xl">📧</span>'+
+            '<p class="text-sm text-teal-800 dark:text-teal-200">Confirmación enviada a <strong>'+escHtml(votante.email)+'</strong></p></div>'
+        : '';
+
+      // Construir pantalla base con spinner para resultados
+      document.body.innerHTML=
+        '<div class="min-h-screen bg-gradient-to-br from-green-400 via-emerald-500 to-teal-600 p-4 sm:p-6">'+
+          '<div class="max-w-3xl mx-auto bg-white dark:bg-gray-800 border-4 border-green-500 rounded-3xl shadow-2xl p-6 sm:p-8">'+
+
+            // Cabecera éxito
+            '<div class="text-center mb-2">'+
+              '<div class="inline-flex items-center justify-center w-16 h-16 bg-green-100 dark:bg-green-900 rounded-full mb-3">'+
+                '<span class="text-4xl">✅</span></div>'+
+              '<h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white mb-1">¡Envío registrado!</h1>'+
+              '<p class="text-gray-600 dark:text-gray-300 text-sm">'+escHtml(safeStr(res.message,"Votos guardados"))+'</p>'+
+            '</div>'+
+
+            emailBadge+
+
+            // Lista votos enviados
+            '<div class="mt-5 bg-gray-50 dark:bg-gray-700/40 rounded-2xl p-5">'+
+              '<h2 class="text-base font-bold text-gray-900 dark:text-white mb-3">📤 Votos enviados en este lote</h2>'+
+              '<ul class="text-sm text-gray-800 dark:text-gray-200 space-y-1">'+listaHTML+'</ul>'+
+            '</div>'+
+
+            dupHtml+pendHtml+
+
+            // Resultados actuales (se cargan async)
+            '<div class="mt-5">'+
+              '<div class="flex items-center justify-between mb-3">'+
+                '<h2 class="text-base font-bold text-gray-900 dark:text-white">📊 Resultados actuales de la reunión</h2>'+
+                '<button id="btnRefreshResultados" onclick="recargarResultadosExito()" '+
+                  'class="text-xs px-3 py-1.5 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg transition-colors flex items-center space-x-1">'+
+                  '<span>🔄</span><span>Actualizar</span></button>'+
+              '</div>'+
+              '<div id="resultadosExitoContainer">'+
+                '<div class="text-center py-8 bg-gray-50 dark:bg-gray-700/20 rounded-xl border border-gray-200 dark:border-gray-700">'+
+                  '<div class="inline-block w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-2"></div>'+
+                  '<p class="text-sm text-gray-500 dark:text-gray-400">Cargando resultados...</p>'+
+                '</div>'+
+              '</div>'+
+            '</div>'+
+
+            // Botones SIEMPRE visibles
+            '<div class="mt-6 space-y-3">'+
+              // Botón continuar (siempre, recarga con link)
+              '<button id="btnContinuarVotar" onclick="confirmarYContinuar(\''+escHtml(link)+'\')" '+
+                'class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center space-x-2 text-lg">'+
+                '<span>🗳️</span><span>Continuar / Nueva sesión de votos</span>'+
+              '</button>'+
+              '<button onclick="window.close()" '+
+                'class="w-full bg-gray-600 hover:bg-gray-700 text-white font-semibold py-3 rounded-xl transition-colors">'+
+                'Cerrar ventana'+
+              '</button>'+
+            '</div>'+
+
+          '</div>'+
+        '</div>';
+
+      // Cargar resultados de forma asíncrona
+      cargarResultadosExito();
+    }
+
+    // Carga resultados en la pantalla de éxito
+    function cargarResultadosExito(){
+      google.script.run
+        .withSuccessHandler(function(data){
+          try{
+            const container = document.getElementById("resultadosExitoContainer");
+            if(!container) return;
+            if(!data||data.success===false){
+              container.innerHTML='<p class="text-center text-sm text-gray-500 py-4">No se pudieron cargar los resultados.</p>';
+              return;
+            }
+            renderizarResultadosExito(data, container);
+          }catch(e){ /* silencioso */ }
+        })
+        .withFailureHandler(function(){
+          const container = document.getElementById("resultadosExitoContainer");
+          if(container) container.innerHTML='<p class="text-center text-sm text-red-500 py-4">Sin conexión para cargar resultados.</p>';
+        })
+        .obtenerDatosVisualizacion(reunion);
+    }
+
+    function recargarResultadosExito(){
+      const container = document.getElementById("resultadosExitoContainer");
+      if(container){
+        container.innerHTML=
+          '<div class="text-center py-8 bg-gray-50 dark:bg-gray-700/20 rounded-xl border border-gray-200 dark:border-gray-700">'+
+            '<div class="inline-block w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-2"></div>'+
+            '<p class="text-sm text-gray-500 dark:text-gray-400">Actualizando...</p>'+
+          '</div>';
+      }
+      cargarResultadosExito();
+    }
+
+    function renderizarResultadosExito(data, container){
+      const stats = Array.isArray(data.stats) ? data.stats : [];
+      if(!stats.length){
+        container.innerHTML='<p class="text-center text-sm text-gray-500 dark:text-gray-400 py-6 italic">Aún no hay votos registrados.</p>';
+        return;
+      }
+      const mapStats={};
+      // ✅ Indexar por clave compuesta registro::tipoDecision
+      stats.forEach(function(s){
+        if(s&&s.registro){
+          var clave = s.clave || (s.registro + "::" + (s.tipoDecision||""));
+          mapStats[clave]=s;
+        }
+      });
+
+      let html='<div class="space-y-4">';
+      decisiones.forEach(function(d,idx){
+        if(!d||!d.registroAcreditacion) return;
+        const claveR = (d.registroAcreditacion||"") + "::" + (d.tipoDecision||"");
+        const st = mapStats[claveR]||{votos:{aFavor:0,enContra:0,abstencion:0},comentarios:[]};
+        st.votos = st.votos||{aFavor:0,enContra:0,abstencion:0};
+        const aF=safeNum(st.votos.aFavor), eC=safeNum(st.votos.enContra), ab=safeNum(st.votos.abstencion);
+        const tot=aF+eC+ab;
+        const pctAF=tot?Math.round((aF/tot)*100):0;
+        const pctEC=tot?Math.round((eC/tot)*100):0;
+        const pctAB=tot?Math.round((ab/tot)*100):0;
+
+        let resClase="resultado-empate",resTxt="Sin votos",resIco="⚖️";
+        if(tot>0){
+          if(aF>eC&&aF>ab){resClase="resultado-aprobado";resTxt="A Favor";resIco="✅";}
+          else if(eC>aF&&eC>ab){resClase="resultado-rechazado";resTxt="En Contra";resIco="❌";}
+          else{resClase="resultado-empate";resTxt="Empate";resIco="⚖️";}
+        }
+        const coms=Array.isArray(st.comentarios)?st.comentarios:[];
+
+        html+=
+          '<div class="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">'+
+            '<div class="bg-gray-50 dark:bg-gray-700 px-4 py-3 flex items-center justify-between">'+
+              '<div class="flex items-center space-x-2">'+
+                '<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white font-bold text-xs">'+(idx+1)+'</span>'+
+                '<div>'+
+                  '<p class="font-bold text-sm text-gray-900 dark:text-white">'+escHtml(d.registroAcreditacion)+'</p>'+
+                  '<p class="text-xs text-gray-500 dark:text-gray-400">'+escHtml(d.nombreEstablecimiento||"")+'</p>'+
+                '</div>'+
+              '</div>'+
+              '<span class="text-sm font-bold">'+resIco+' '+resTxt+'</span>'+
+            '</div>'+
+            '<div class="px-4 py-3 space-y-2">'+
+              // Barras compactas
+              '<div class="flex items-center space-x-2">'+
+                '<span class="text-xs w-20 text-green-700 dark:text-green-400 font-medium">✅ A Favor</span>'+
+                '<div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2"><div class="bg-green-500 h-2 rounded-full" style="width:'+pctAF+'%"></div></div>'+
+                '<span class="text-xs font-bold text-green-700 dark:text-green-400 w-14 text-right">'+aF+' ('+pctAF+'%)</span>'+
+              '</div>'+
+              '<div class="flex items-center space-x-2">'+
+                '<span class="text-xs w-20 text-red-700 dark:text-red-400 font-medium">❌ En Contra</span>'+
+                '<div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2"><div class="bg-red-500 h-2 rounded-full" style="width:'+pctEC+'%"></div></div>'+
+                '<span class="text-xs font-bold text-red-700 dark:text-red-400 w-14 text-right">'+eC+' ('+pctEC+'%)</span>'+
+              '</div>'+
+              '<div class="flex items-center space-x-2">'+
+                '<span class="text-xs w-20 text-yellow-700 dark:text-yellow-400 font-medium">🤷 Abstención</span>'+
+                '<div class="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-2"><div class="bg-yellow-500 h-2 rounded-full" style="width:'+pctAB+'%"></div></div>'+
+                '<span class="text-xs font-bold text-yellow-700 dark:text-yellow-400 w-14 text-right">'+ab+' ('+pctAB+'%)</span>'+
+              '</div>'+
+              // Comentarios (colapsable simple)
+              (coms.length?
+                '<div class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-700">'+
+                  '<p class="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">💬 Comentarios ('+coms.length+'):</p>'+
+                  '<div class="space-y-1 max-h-28 overflow-y-auto">'+
+                  coms.map(function(c){
+                    return '<div class="text-xs bg-gray-50 dark:bg-gray-700/50 rounded p-2">'+
+                      '<span class="italic text-gray-700 dark:text-gray-300">"'+escHtml(c.comentario||"")+'"</span>'+
+                      ' <span class="text-gray-400">— '+escHtml(c.institucion||"")+
+                      ' <span class="px-1.5 py-0.5 rounded-full ml-1 '+(c.voto==="A favor"?"bg-green-100 text-green-700":c.voto==="En Contra"?"bg-red-100 text-red-700":"bg-yellow-100 text-yellow-700")+'">'+escHtml(c.voto||"")+'</span></span>'+
+                    '</div>';
+                  }).join("")+
+                  '</div>'+
+                '</div>'
+              :'')+
+              '<p class="text-xs text-right text-gray-400 mt-1">Total: '+tot+' voto(s)</p>'+
+            '</div>'+
+          '</div>';
+      });
+      html+='</div>';
+      container.innerHTML=html;
+    }
+
+    // ====== CONTINUAR: alerta + recarga ======
+    function confirmarYContinuar(link){
+      showAlert(
+        "🔄 Perfecto, vamos a reiniciar la sesión.\n\nSe recargará el sistema para continuar votando con las decisiones pendientes.\n\nSe le solicitará su DPI nuevamente.",
+        function(){
+          if(link){
+            window.location.href = link;
+          } else {
+            window.location.reload();
+          }
+        }
+      );
+    }
+
+    function mostrarResultadoError(mensaje){
+      const div=document.getElementById("resultadoEnvio");
+      div.classList.remove("hidden");
+      div.innerHTML=
+        '<div class="bg-red-50 dark:bg-red-900/30 border-2 border-red-500 rounded-xl p-8 text-center shadow-lg animate-slide-up">'+
+          '<div class="text-6xl mb-4">❌</div>'+
+          '<h3 class="text-2xl font-bold text-red-800 dark:text-red-200 mb-4">Error al Enviar</h3>'+
+          '<p class="text-lg text-red-700 dark:text-red-300 mb-6">'+escHtml(mensaje)+'</p>'+
+          '<button onclick="location.reload()" class="px-8 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold shadow-md">🔄 Recargar</button></div>';
+      div.scrollIntoView({behavior:"smooth",block:"center"});
+    }
+
+    // ====== MODALES ======
+    function showAlert(message, callback){
+      const modal=document.createElement("div");
+      modal.className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 animate-fade-in";
+      modal.innerHTML=
+        '<div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-4 animate-slide-up">'+
+          '<p class="text-gray-800 dark:text-gray-200 mb-6 text-base leading-relaxed whitespace-pre-line">'+escHtml(message)+'</p>'+
+          '<div class="flex justify-end">'+
+            '<button class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold" id="alertOkBtn">Entendido</button>'+
+          '</div></div>';
+      document.body.appendChild(modal);
+      modal.querySelector("#alertOkBtn").addEventListener("click",function(){
+        document.body.removeChild(modal);
+        if(typeof callback==="function") callback();
+      });
+      modal.addEventListener("click",function(e){ if(e.target===modal) document.body.removeChild(modal); });
+    }
+
+    function showConfirm(message, onConfirm){
+      const modal=document.createElement("div");
+      modal.className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 animate-fade-in";
+      modal.innerHTML=
+        '<div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-4 animate-slide-up">'+
+          '<h3 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">⚠️ Confirmación</h3>'+
+          '<p class="text-gray-700 dark:text-gray-300 mb-6 leading-relaxed whitespace-pre-line">'+escHtml(message)+'</p>'+
+          '<div class="flex justify-end space-x-3">'+
+            '<button id="confirmCancelBtn" class="px-6 py-3 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg font-medium">Cancelar</button>'+
+            '<button id="confirmOkBtn" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold shadow-md">Confirmar</button>'+
+          '</div></div>';
+      document.body.appendChild(modal);
+      modal.querySelector("#confirmCancelBtn").addEventListener("click",function(){ document.body.removeChild(modal); });
+      modal.querySelector("#confirmOkBtn").addEventListener("click",function(){
+        document.body.removeChild(modal);
+        if(typeof onConfirm==="function") onConfirm();
+      });
+    }
+
+  </script>
+
+
+  <script>
+    // =====================================================================================
+    // ACCESO OCULTO A PANEL DE SEGUIMIENTO
+    // Atajos: Ctrl + M, Ctrl + L, Ctrl + Shift + M/L o Alt + M/L
+    // =====================================================================================
+    (function inicializarAccesoOcultoSeguimiento() {
+      document.addEventListener("keydown", function(e) {
+        var key = String(e.key || "").toLowerCase();
+
+        var abrirSeguimiento =
+          (e.ctrlKey && key === "m") ||
+          (e.ctrlKey && key === "l") ||
+          (e.ctrlKey && e.shiftKey && (key === "m" || key === "l")) ||
+          (e.altKey && (key === "m" || key === "l"));
+
+        if (abrirSeguimiento) {
+          e.preventDefault();
+          e.stopPropagation();
+          abrirAccesoSeguimiento();
+          return false;
+        }
+      }, true);
+    })();
+
+    function abrirAccesoSeguimiento() {
+      var modal = document.getElementById("modalAccesoSeguimiento");
+
+      if (!modal) {
+        alert("No se encontró el modal de acceso de seguimiento.");
+        return;
+      }
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      mostrarMsgSeguimiento("", "");
+
+      try {
+        var emailInput = document.getElementById("segEmail");
+        if (emailInput && !emailInput.value && typeof votante !== "undefined" && votante && votante.email) {
+          emailInput.value = votante.email;
+        }
+      } catch (e) {}
+
+      setTimeout(function() {
+        var dpiInput = document.getElementById("segDpi");
+        var emailInput = document.getElementById("segEmail");
+
+        if (emailInput && !emailInput.value) {
+          emailInput.focus();
+        } else if (dpiInput) {
+          dpiInput.focus();
+        }
+      }, 120);
+    }
+
+    function cerrarAccesoSeguimiento() {
+      var modal = document.getElementById("modalAccesoSeguimiento");
+      if (!modal) return;
+
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+
+      var dpiInput = document.getElementById("segDpi");
+      if (dpiInput) dpiInput.value = "";
+
+      mostrarMsgSeguimiento("", "");
+    }
+
+    function mostrarMsgSeguimiento(texto, tipo) {
+      var box = document.getElementById("segMsg");
+      if (!box) return;
+
+      if (!texto) {
+        box.className = "hidden text-sm rounded-lg p-3";
+        box.textContent = "";
+        return;
+      }
+
+      var base = "text-sm rounded-lg p-3 border ";
+
+      if (tipo === "ok") {
+        box.className = base + "bg-green-100 text-green-800 border-green-300 dark:bg-green-900/30 dark:text-green-200 dark:border-green-700";
+      } else if (tipo === "info") {
+        box.className = base + "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-200 dark:border-blue-700";
+      } else {
+        box.className = base + "bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-200 dark:border-red-700";
+      }
+
+      box.textContent = texto;
+    }
+
+    function setEstadoBotonSeguimiento(cargando) {
+      var btn = document.getElementById("btnSegIngresar");
+      if (!btn) return;
+
+      btn.disabled = !!cargando;
+      btn.innerHTML = cargando
+        ? "<span class='inline-flex items-center justify-center gap-2'><span class='loading-spinner inline-block'></span> Validando...</span>"
+        : "Ingresar";
+    }
+
+    function validarAccesoSeguimiento() {
+      var emailInput = document.getElementById("segEmail");
+      var claveInput = document.getElementById("segDpi");
+
+      var email = emailInput ? String(emailInput.value || "").trim().toLowerCase() : "";
+      var clave = claveInput ? String(claveInput.value || "").trim() : "";
+
+      if (!email) {
+        mostrarMsgSeguimiento("Ingrese el correo registrado en Usuarios_Kanban.", "error");
+        if (emailInput) emailInput.focus();
+        return;
+      }
+
+      if (!clave) {
+        mostrarMsgSeguimiento("Ingrese su contraseña Kanban. También puede ingresar DPI como respaldo.", "error");
+        if (claveInput) claveInput.focus();
+        return;
+      }
+
+      setEstadoBotonSeguimiento(true);
+      mostrarMsgSeguimiento("Validando acceso Kanban...", "info");
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            setEstadoBotonSeguimiento(false);
+            mostrarMsgSeguimiento("Acceso autorizado. Redirigiendo al panel...", "ok");
+            setTimeout(function() { redirigirSeguimientoSeguro_(res); }, 450);
+            return;
+          }
+
+          // Respaldo: si el valor parece DPI, intenta el acceso antiguo contra padrón.
+          if (/^\d{13,20}$/.test(clave)) {
+            validarAccesoSeguimientoConDpi_(email, clave);
+            return;
+          }
+
+          setEstadoBotonSeguimiento(false);
+          mostrarMsgSeguimiento(res && res.message ? res.message : "Contraseña incorrecta o usuario sin configuración.", "error");
+        })
+        .withFailureHandler(function(err) {
+          // Si el backend aún no tiene la función nueva, se permite respaldo por DPI.
+          if (/^\d{13,20}$/.test(clave)) {
+            validarAccesoSeguimientoConDpi_(email, clave);
+            return;
+          }
+          setEstadoBotonSeguimiento(false);
+          mostrarMsgSeguimiento(
+            "No se pudo validar contraseña Kanban. Verifique que SEG_loginUsuarioKanbanConPassword esté instalado. Detalle: " +
+            (err && err.message ? err.message : "Error desconocido"),
+            "error"
+          );
+        })
+        .SEG_loginUsuarioKanbanConPassword({
+          email: email,
+          password: clave
+        });
+    }
+
+    function normalizarUrlSeguimiento_(url) {
+      url = String(url || '').trim();
+
+      if (!url) {
+        return '?page=seguimientoVotaciones';
+      }
+
+      // Si por error viene CAMBIAR_URL_WEBAPP_AQUI?page=..., se conserva solo el query.
+      if (url.indexOf('CAMBIAR_URL') !== -1 && url.indexOf('?page=seguimientoVotaciones') !== -1) {
+        return url.substring(url.indexOf('?page=seguimientoVotaciones'));
+      }
+
+      // Si viene URL absoluta válida del mismo WebApp, se puede usar.
+      if (url.indexOf('https://script.google.com/macros/s/') === 0 && url.indexOf('/exec') !== -1) {
+        return url;
+      }
+
+      // Si viene relativa, es la forma preferida.
+      if (url.charAt(0) === '?') {
+        return url;
+      }
+
+      // Si viene un texto que contiene el query, extrae el query y evita caer en Google Drive/404.
+      var idx = url.indexOf('?page=seguimientoVotaciones');
+      if (idx !== -1) {
+        return url.substring(idx);
+      }
+
+      return url;
+    }
+
+    function navegarTopSeguimiento_(url) {
+      url = normalizarUrlSeguimiento_(url);
+
+      // HtmlService corre dentro de un iframe. window.location.href puede navegar
+      // solo el iframe y dejar la WebApp en blanco. _top fuerza navegación del WebApp completo.
+      try {
+        window.open(url, '_top');
+        return;
+      } catch (e1) {}
+
+      try {
+        window.top.location.href = url;
+        return;
+      } catch (e2) {}
+
+      window.location.href = url;
+    }
+
+
+    function normalizarAppScriptExecUrl_(url) {
+      url = String(url || '').trim();
+      if (!url) return '';
+
+      // Quitar query/hash.
+      url = url.split('#')[0].split('?')[0];
+
+      // Corregir /dev a /exec.
+      url = url.replace(/\/dev$/, '/exec');
+
+      // Si viene hasta /macros/s/DEPLOYMENT sin /exec, agregarlo.
+      if (url.indexOf('/macros/s/') !== -1 && !/\/exec$/.test(url)) {
+        url = url.replace(/\/+$/, '') + '/exec';
+      }
+
+      return url;
+    }
+
+    function construirUrlSeguimientoDesdeVotacion_(res) {
+      res = res || {};
+      var token = String(res.token || '').trim();
+      var candidatos = [];
+
+      if (res.absoluteUrl) candidatos.push(String(res.absoluteUrl || '').split('?')[0]);
+      if (res.url) candidatos.push(String(res.url || '').split('?')[0]);
+      if (res.redirectUrl) candidatos.push(String(res.redirectUrl || '').split('?')[0]);
+      try { if (linkVotacion) candidatos.push(String(linkVotacion || '').split('?')[0]); } catch (e) {}
+
+      for (var i = 0; i < candidatos.length; i++) {
+        var base = normalizarAppScriptExecUrl_(candidatos[i]);
+        if (base && token) {
+          return base + '?page=seguimientoVotaciones&access=' + encodeURIComponent(token);
+        }
+      }
+
+      // Último respaldo: si ya venía una URL completa con query correcta.
+      var raw = String(res.absoluteUrl || res.url || res.redirectUrl || '').trim();
+      if (raw.indexOf('page=seguimientoVotaciones') !== -1) return raw;
+
+      return '';
+    }
+
+    function redirigirSeguimientoSeguro_(res) {
+      var url = '';
+
+      if (typeof res === 'string') {
+        url = res;
+      } else if (res) {
+        url = construirUrlSeguimientoDesdeVotacion_(res);
+      }
+
+      if (!url || url.indexOf('page=seguimientoVotaciones') === -1) {
+        mostrarMsgSeguimiento('Acceso autorizado, pero no fue posible construir la URL del panel. Revise que la WebApp esté desplegada y que CONFIG.APP_URL termine en /exec.', 'error');
+        return;
+      }
+
+      mostrarMsgSeguimiento('Acceso autorizado. Abriendo panel Kanban...', 'ok');
+
+      try {
+        var win = window.open(url, '_blank', 'noopener');
+        if (!win) {
+          mostrarMsgSeguimiento('El navegador bloqueó la nueva pestaña. Copie y abra este enlace: ' + url, 'info');
+        }
+      } catch (e) {
+        mostrarMsgSeguimiento('No se pudo abrir automáticamente. Copie y abra este enlace: ' + url, 'info');
+      }
+    }
+
+    function validarAccesoSeguimientoConDpi_(email, dpi) {
+      mostrarMsgSeguimiento("Validando DPI de respaldo...", "info");
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setEstadoBotonSeguimiento(false);
+
+          if (!res || !res.success) {
+            mostrarMsgSeguimiento(res && res.message ? res.message : "Acceso no autorizado.", "error");
+            return;
+          }
+
+          mostrarMsgSeguimiento("Acceso autorizado. Redirigiendo al panel...", "ok");
+          setTimeout(function() { redirigirSeguimientoSeguro_(res); }, 450);
+        })
+        .withFailureHandler(function(err) {
+          setEstadoBotonSeguimiento(false);
+          mostrarMsgSeguimiento(err && err.message ? err.message : "Error validando acceso.", "error");
+        })
+        .SEG_validarAccesoPanelSeguimiento({
+          email: email,
+          dpi: dpi
+        });
+    }
+
+
+    document.addEventListener("keydown", function(e){
+      if(e.key === "Escape") cerrarVisorDocumentosDecision();
+    });
+
+  </script>
+
+</body>
+</html>
