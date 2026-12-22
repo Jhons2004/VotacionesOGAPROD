@@ -128,13 +128,18 @@ function OGA_docHojas_(id,nombre){
 /** Convierte solamente una copia temporal, en Mi unidad del ejecutor.
  * Requiere servicio avanzado Drive v3 y scope drive.file. El original es de solo lectura.
  */
+function OGA_docPermisosV871_(){
+  if(typeof Drive==='undefined'||!Drive.Files||typeof Drive.Files.create!=='function')throw new Error('OGA_VISOR_CONFIG');
+  var auth=ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL,['https://www.googleapis.com/auth/drive.file','https://www.googleapis.com/auth/spreadsheets']);
+  if(auth.getAuthorizationStatus()===ScriptApp.AuthorizationStatus.REQUIRED)throw new Error('OGA_VISOR_AUTH');
+}
 function OGA_docConvertirOffice_(f,format,impresion){
-  if(typeof Drive==='undefined')throw new Error('Administración debe habilitar el servicio avanzado Drive API v3 para visualizar archivos Office.');
+  OGA_docPermisosV871_();
   var tempId='';
   try{
     var blob=f.getBlob().setContentType(format.mime), extension=String(f.getName()).split('.').pop().replace(/[^a-zA-Z0-9]/g,'').slice(0,10);
     var created=Drive.Files.create({name:'OGA_PREVIEW_'+Utilities.getUuid()+'.'+extension,mimeType:format.target,appProperties:{ogaPreview:'1'}},blob,{fields:'id'});
-    tempId=created.id;if(!tempId)throw new Error('No se obtuvo la copia de lectura.');
+    tempId=created&&created.id;if(!tempId)throw new Error('No se obtuvo la copia de lectura.');
     // No publicar, no compartir, no usar la carpeta del expediente.
     var permisos=Drive.Permissions.list(tempId,{fields:'nextPageToken,permissions(type,role)',pageSize:100});
     if(permisos.nextPageToken||(permisos.permissions||[]).some(function(p){return p.role!=='owner';}))throw new Error('La política de compartición no permite una copia temporal privada.');
@@ -152,7 +157,14 @@ function OGA_abrirDocumento(token,contexto,handle,modo){
   if(f.getSize()>OGA_DOC_MAX_)throw new Error('El archivo supera el límite de 12 MiB del visor. Solicite una versión optimizada.');
   if(mime==='application/vnd.google-apps.spreadsheet'&&!impresion){try{return OGA_docHojas_(f.getId(),nombre);}catch(e){console.warn('Vista de celdas no disponible; usando PDF.');}}
   if(['application/vnd.google-apps.document','application/vnd.google-apps.spreadsheet','application/vnd.google-apps.presentation','application/vnd.google-apps.drawing'].indexOf(mime)>=0)return OGA_docBinario_(nombre,'application/pdf',f.getAs(MimeType.PDF));
-  if(format.target)return OGA_docConvertirOffice_(f,format,impresion);
+  if(format.target){
+    try{return OGA_docConvertirOffice_(f,format,impresion);}
+    catch(e){
+      var detail=String(e&&e.message||e), code=/OGA_VISOR_AUTH|drive\.file|insufficient authentication scopes|authorization|autorizaci[oó]n|permiso/i.test(detail)?'AUTORIZACION':/OGA_VISOR_CONFIG/.test(detail)?'CONFIGURACION':'CONVERSION';
+      console.error('OGA VISOR '+code+': '+detail);
+      return {nombre:nombre,mime:'application/vnd.oga.preview-error+json',codigo:code,mensaje:code==='AUTORIZACION'||code==='CONFIGURACION'?'El visor requiere una autorización administrativa.':'No se pudo preparar la vista de lectura.'};
+    }
+  }
   if(mime==='application/pdf'||['image/jpeg','image/png','image/gif','image/webp','image/bmp','image/svg+xml','audio/mpeg','audio/wav','audio/x-wav','audio/ogg','audio/mp4','video/mp4','video/webm','video/ogg'].indexOf(mime)>=0)return OGA_docBinario_(nombre,mime,f.getBlob());
   if(['text/plain','text/html','text/markdown','text/xml','application/xml','application/json'].indexOf(mime)>=0){
     var text=f.getBlob().getDataAsString('UTF-8');return {nombre:nombre,mime:'text/plain',texto:text.slice(0,350000),limitado:text.length>350000};
