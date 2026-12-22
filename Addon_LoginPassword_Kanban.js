@@ -252,7 +252,7 @@ function SEG_LOGIN_bitacora_(accion, detalle, referencia) {
   } catch (e) {}
 }
 
-function QA_44_validarFuncionLoginPasswordKanban() {
+function QA_44_validarFuncionLoginPasswordKanban_() {
   return {
     success: typeof SEG_loginUsuarioKanbanConPassword === 'function',
     funcion: 'SEG_loginUsuarioKanbanConPassword',
@@ -260,14 +260,14 @@ function QA_44_validarFuncionLoginPasswordKanban() {
   };
 }
 
-function QA_45_probarLoginJonatanKanban(password) {
+function QA_45_probarLoginJonatanKanban_(password) {
   return SEG_loginUsuarioKanbanConPassword({
     email: 'jalvarado@oga.org.gt',
     password: password || ''
   });
 }
 
-function QA_46_debugUrlLoginKanban() {
+function QA_46_debugUrlLoginKanban_() {
   var configUrl = '';
   var ogaUrl = '';
   var scriptUrl = '';
@@ -291,7 +291,7 @@ function QA_46_debugUrlLoginKanban() {
 }
 
 
-function QA_47_probarTokenUrlJonatan() {
+function QA_47_probarTokenUrlJonatan_() {
   var usuario = SEG_LOGIN_getUsuarioKanbanPorCorreo_('jalvarado@oga.org.gt');
   return {
     success: !!(usuario && usuario.ok),
@@ -300,4 +300,289 @@ function QA_47_probarTokenUrlJonatan() {
     ejemploRelativo: SEG_LOGIN_buildRelativeKanbanUrl_('TOKEN_QA'),
     ejemploAbsoluto: SEG_LOGIN_buildAbsoluteKanbanUrl_('TOKEN_QA')
   };
+}
+
+/**
+ * 1. CORROBORACIÓN DE CUENTAS KANBAN
+ * Revisa la hoja Usuarios_Kanban sin modificar datos y clasifica exactamente
+ * quiénes ya crearon su contraseña y quiénes siguen pendientes.
+ */
+function SEG_corroborarEstadoUsuariosKanban(opciones) {
+  opciones = opciones || {};
+  var filtroRoles = Array.isArray(opciones.roles) && opciones.roles.length
+    ? opciones.roles.map(function(r) { return String(r || "").trim().toUpperCase(); })
+    : null;
+
+  var sheet = CFG_ensureUsuariosKanban_();
+  if (sheet.getLastRow() <= 1) {
+    return {
+      success: false,
+      message: "La hoja Usuarios_Kanban no tiene usuarios registrados."
+    };
+  }
+
+  var headers = CFG_getHeaders_(sheet);
+  var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+
+  var yaCrearonCuenta = [];
+  var aunNoCreanCuenta = [];
+  var inactivos = [];
+
+  for (var i = 0; i < data.length; i++) {
+    var u = CFG_rowToUsuario_(data[i], headers, i + 2);
+    if (!u.correo) continue;
+
+    var rol = String(u.rol || "").trim().toUpperCase();
+    if (filtroRoles && filtroRoles.indexOf(rol) === -1) continue;
+
+    var tieneHash = Boolean(String(u.passwordHash || "").trim());
+    var tieneSalt = Boolean(String(u.salt || "").trim());
+    // Criterio idéntico al del login (Addon_LoginPassword_Kanban.js)
+    var cuentaConfigurada = tieneHash && tieneSalt;
+    var haIngresado = Boolean(u.ultimoAcceso);
+    var tokenVigente = CFG_tokenVigente_(u);
+
+    var registro = {
+      fila: u.rowNumber,
+      idUsuario: u.idUsuario,
+      nombre: u.nombre,
+      correo: u.correo,
+      rol: rol,
+      activo: u.activo,
+      cuentaConfigurada: cuentaConfigurada,
+      haIngresado: haIngresado,
+      ultimoAcceso: u.ultimoAcceso || null,
+      tokenVigente: tokenVigente,
+      tokenExpira: u.tokenExpira || null
+    };
+
+    if (!u.activo) {
+      registro.estadoCuenta = "INACTIVO";
+      inactivos.push(registro);
+      continue;
+    }
+
+    if (cuentaConfigurada) {
+      registro.estadoCuenta = haIngresado
+        ? "CONFIGURADA_CON_ACCESO"
+        : "CONFIGURADA_SIN_PRIMER_LOGIN";
+      yaCrearonCuenta.push(registro);
+    } else {
+      registro.estadoCuenta = tokenVigente
+        ? "PENDIENTE_ENLACE_VIGENTE"
+        : "PENDIENTE_REQUIERE_NUEVO_ENLACE";
+      aunNoCreanCuenta.push(registro);
+    }
+  }
+
+  var resumen = {
+    totalEvaluados: yaCrearonCuenta.length + aunNoCreanCuenta.length + inactivos.length,
+    totalYaCrearonCuenta: yaCrearonCuenta.length,
+    totalAunNoCreanCuenta: aunNoCreanCuenta.length,
+    totalInactivos: inactivos.length
+  };
+
+  Logger.log("=== RESUMEN CUENTAS KANBAN ===");
+  Logger.log(JSON.stringify(resumen, null, 2));
+  Logger.log("--- YA CREARON CUENTA (" + yaCrearonCuenta.length + ") ---");
+  yaCrearonCuenta.forEach(function(x) {
+    Logger.log("✔ [" + x.rol + "] " + x.nombre + " <" + x.correo + "> | " + x.estadoCuenta);
+  });
+  Logger.log("--- AÚN NO CREAN CUENTA (" + aunNoCreanCuenta.length + ") ---");
+  aunNoCreanCuenta.forEach(function(x) {
+    Logger.log("⏳ [" + x.rol + "] " + x.nombre + " <" + x.correo + "> | " + x.estadoCuenta);
+  });
+
+  return {
+    success: true,
+    resumen: resumen,
+    yaCrearonCuenta: yaCrearonCuenta,
+    aunNoCreanCuenta: aunNoCreanCuenta,
+    inactivos: inactivos,
+    message: "Corroboración completada: " + yaCrearonCuenta.length +
+      " con cuenta creada, " + aunNoCreanCuenta.length +
+      " pendientes y " + inactivos.length + " inactivos."
+  };
+}
+
+/**
+ * Helper interno para obtener siempre la URL activa y válida del WebApp.
+ */
+function CFG_obtenerUrlWebAppSegura_() {
+  if (typeof SEG_LOGIN_getAppUrl_ === "function") {
+    var urlLogin = SEG_LOGIN_getAppUrl_();
+    if (urlLogin) return urlLogin;
+  }
+  try {
+    var urlService = String(ScriptApp.getService().getUrl() || "").trim().replace(/\/+$/, "");
+    if (urlService.indexOf("/macros/s/") !== -1 && urlService.indexOf("/exec") !== -1) {
+      return urlService;
+    }
+  } catch (e) {}
+  return CFG_getAppUrl_();
+}
+
+/**
+ * 2. ENVÍO SEGURO Y CLARO SOLO A USUARIOS PENDIENTES
+ * - Primero corrobora quiénes ya tienen cuenta y quiénes no.
+ * - NO sobrescribe usuarios existentes ni reactiva usuarios inactivos.
+ * - Solo envía correo a los usuarios activos que aún no crean contraseña.
+ */
+function SEG_procesarCorreosUsuariosPendientesKanban_(opciones) {
+  opciones = opciones || {};
+  var enviar = opciones.enviar === true;
+  var roles = Array.isArray(opciones.roles) && opciones.roles.length
+    ? opciones.roles
+    : ["OFICIAL"];
+  var forzarNuevoToken = opciones.forzarNuevoToken === true;
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) {
+    return { success: false, message: "Sistema ocupado. Intente nuevamente." };
+  }
+
+  try {
+    // Paso 1: Corroborar estado real sin alterar la hoja
+    var auditoria = SEG_corroborarEstadoUsuariosKanban({ roles: roles });
+    if (!auditoria.success) return auditoria;
+
+    var pendientes = auditoria.aunNoCreanCuenta;
+    if (pendientes.length === 0) {
+      return {
+        success: true,
+        modo: enviar ? "ENVIO_REAL" : "SIMULACION",
+        resumenAuditoria: auditoria.resumen,
+        enviados: 0,
+        yaConfigurados: auditoria.yaCrearonCuenta,
+        pendientesProcesados: [],
+        message: "Todos los usuarios activos de los roles seleccionados ya crearon su cuenta."
+      };
+    }
+
+    var sheet = CFG_ensureUsuariosKanban_();
+    var headers = CFG_getHeaders_(sheet);
+    var idxToken = CFG_idx_(headers, "TOKEN_CONFIGURACION");
+    var idxTokenExpira = CFG_idx_(headers, "TOKEN_EXPIRA");
+    var idxMod = CFG_idx_(headers, "ULTIMA_MODIFICACION");
+
+    var baseUrl = CFG_obtenerUrlWebAppSegura_();
+    var ahora = new Date();
+    var enviados = 0;
+    var errores = 0;
+    var detallePendientes = [];
+
+    for (var i = 0; i < pendientes.length; i++) {
+      var p = pendientes[i];
+      var usuario = CFG_getUsuarioPorCorreo_(p.correo);
+      if (!usuario.ok || !usuario.activo) continue;
+
+      // Doble verificación de seguridad antes de tocar el registro o enviar correo
+      if (usuario.passwordHash && usuario.salt) continue;
+
+      var token = usuario.tokenConfiguracion;
+      var tokenRenovado = false;
+
+      if (!token || !CFG_tokenVigente_(usuario) || forzarNuevoToken) {
+        token = CFG_generarToken_();
+        sheet.getRange(usuario.rowNumber, idxToken + 1).setValue(token);
+        sheet.getRange(usuario.rowNumber, idxTokenExpira + 1).setValue(CFG_fechaExpiracionToken_());
+        sheet.getRange(usuario.rowNumber, idxMod + 1).setValue(ahora);
+        tokenRenovado = true;
+      }
+
+      var urlConfig = baseUrl + "?page=configurarUsuarioKanban&token=" + encodeURIComponent(token);
+
+      if (!enviar) {
+        detallePendientes.push({
+          correo: usuario.correo,
+          nombre: usuario.nombre,
+          rol: usuario.rol,
+          accion: "SIMULACION_PENDIENTE",
+          tokenRenovado: tokenRenovado,
+          urlConfiguracion: urlConfig
+        });
+        continue;
+      }
+
+      try {
+        CFG_enviarCorreoConfiguracionUsuario_(usuario, urlConfig);
+        enviados++;
+        detallePendientes.push({
+          correo: usuario.correo,
+          nombre: usuario.nombre,
+          rol: usuario.rol,
+          accion: "CORREO_ENVIADO",
+          tokenRenovado: tokenRenovado
+        });
+        CFG_registrarBitacora_(
+          "EMAIL_CONFIG_PENDIENTE_ENVIADO",
+          "Enlace de configuración enviado a usuario pendiente: " + usuario.correo,
+          usuario.idUsuario
+        );
+      } catch (mailErr) {
+        errores++;
+        detallePendientes.push({
+          correo: usuario.correo,
+          nombre: usuario.nombre,
+          rol: usuario.rol,
+          accion: "ERROR_ENVIO",
+          error: mailErr.message
+        });
+        CFG_registrarBitacora_(
+          "EMAIL_CONFIG_PENDIENTE_ERROR",
+          "Error enviando a " + usuario.correo + ": " + mailErr.message,
+          usuario.idUsuario
+        );
+      }
+    }
+
+    SpreadsheetApp.flush();
+
+    return {
+      success: errores === 0,
+      modo: enviar ? "ENVIO_REAL" : "SIMULACION",
+      resumenAuditoria: auditoria.resumen,
+      enviados: enviados,
+      errores: errores,
+      yaConfigurados: auditoria.yaCrearonCuenta,
+      pendientesProcesados: detallePendientes,
+      message: enviar
+        ? "Proceso finalizado. Ya tenían cuenta: " + auditoria.yaCrearonCuenta.length +
+          " | Correos enviados a pendientes: " + enviados + " | Errores: " + errores + "."
+        : "Simulación lista. Ya tienen cuenta: " + auditoria.yaCrearonCuenta.length +
+          " | Pendientes por notificar: " + detallePendientes.length + "."
+    };
+  } catch (err) {
+    return { success: false, message: "Error procesando pendientes Kanban: " + err.message };
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+// --- WRAPPERS LISTOS PARA EJECUTAR DESDE EL EDITOR ---
+
+/** Solo corrobora el estado de todos los usuarios (Administradores y Oficiales) sin enviar correos */
+function SEG_corroborarTodosLosUsuariosKanban() {
+  return SEG_corroborarEstadoUsuariosKanban({ roles: ["ADMINISTRADOR", "OFICIAL"] });
+}
+
+/** Corrobora y simula el envío únicamente a Oficiales sin cuenta creada */
+function SEG_simularEnvioOficialesPendientesKanban() {
+  return SEG_procesarCorreosUsuariosPendientesKanban_({
+    enviar: false,
+    roles: ["OFICIAL"]
+  });
+}
+
+/** Corrobora y envía el correo real únicamente a Oficiales sin cuenta creada */
+function SEG_enviarCorreoOficialesPendientesKanban_PRODUCCION() {
+  return SEG_procesarCorreosUsuariosPendientesKanban_({
+    enviar: true,
+    roles: ["OFICIAL"]
+  });
+}
+
+function enviarCorreoAEstefani() {
+  var resultado = SEG_enviarCorreoConfiguracionUsuarioIndividual("eajuchan@oga.org.gt");
+  Logger.log(resultado);
 }

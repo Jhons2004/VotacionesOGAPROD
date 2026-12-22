@@ -740,7 +740,7 @@ function SEG_enviarCorreoConfiguracionUsuarioIndividual(correo) {
   }
 }
 
-function QA_40_validarUsuariosKanbanProduccion() {
+function QA_40_validarUsuariosKanbanProduccion_() {
   var sembrado = SEG_sembrarUsuariosKanbanIniciales();
   var preview = SEG_previsualizarCorreosConfiguracionOficiales();
 
@@ -752,12 +752,80 @@ function QA_40_validarUsuariosKanbanProduccion() {
   };
 }
 
-function QA_41_validarTokenConfiguracionJonatan() {
+function QA_41_validarTokenConfiguracionJonatan_() {
   var regen = SEG_regenerarTokenConfiguracionKanban("jalvarado@oga.org.gt");
   if (!regen.success) return regen;
   return SEG_validarTokenConfiguracionUsuarioKanban(regen.urlConfiguracion.split("token=")[1]);
 }
 
-function QA_42_previewCorreoConfiguracionOficiales() {
+function QA_42_previewCorreoConfiguracionOficiales_() {
   return SEG_previsualizarCorreosConfiguracionOficiales();
+}
+
+// =====================================================================================
+// ENVÍO ÚNICO - CONFIGURACIÓN DE CONTRASEÑA KANBAN
+// Usuario: Carlos Archila
+// Correo: carchila@oga.org.gt
+// =====================================================================================
+
+function ENVIAR_CONFIG_KANBAN_CARLOS_ARCHILA() {
+  try {
+    var correo = "carchila@oga.org.gt";
+
+    // Valida/crea usuarios base si hace falta.
+    if (typeof SEG_sembrarUsuariosKanbanIniciales === "function") {
+      SEG_sembrarUsuariosKanbanIniciales();
+    }
+
+    // Regenera token nuevo y construye URL de configuración.
+    var regenerado = SEG_regenerarTokenConfiguracionKanban(correo);
+
+    if (!regenerado || regenerado.success !== true) {
+      return {
+        success: false,
+        message: regenerado && regenerado.message
+          ? regenerado.message
+          : "No se pudo regenerar el token de configuración para Carlos Archila."
+      };
+    }
+
+    // Obtiene datos del usuario.
+    var usuario = CFG_getUsuarioPorCorreo_(correo);
+
+    if (!usuario || usuario.ok !== true) {
+      return {
+        success: false,
+        message: usuario && usuario.message
+          ? usuario.message
+          : "No se encontró el usuario Carlos Archila en Usuarios_Kanban."
+      };
+    }
+
+    // Envía correo usando el mismo motor institucional del módulo.
+    CFG_enviarCorreoConfiguracionUsuario_(usuario, regenerado.urlConfiguracion);
+
+    // Bitácora.
+    if (typeof CFG_registrarBitacora_ === "function") {
+      CFG_registrarBitacora_(
+        "EMAIL_CONFIG_CARLOS_ARCHILA_ENVIADO",
+        "Correo de configuración reenviado manualmente a " + correo,
+        usuario.idUsuario || correo
+      );
+    }
+
+    return {
+      success: true,
+      correo: correo,
+      nombre: usuario.nombre,
+      rol: usuario.rol,
+      urlConfiguracion: regenerado.urlConfiguracion,
+      message: "Correo de configuración enviado correctamente a Carlos Archila."
+    };
+
+  } catch (error) {
+    return {
+      success: false,
+      message: "Error enviando correo a Carlos Archila: " + error.message
+    };
+  }
 }

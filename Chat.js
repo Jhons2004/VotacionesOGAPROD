@@ -205,8 +205,8 @@ function CHAT_rowToMessage_(row, headers, rowNumber) {
  * - reunion: opcional
  * - tipoDecision: opcional
  */
-function getChatMessages(ticketId, reunion, tipoDecision) {
-  Logger.log("=== getChatMessages v3 ===");
+function getChatMessages_(ticketId, reunion, tipoDecision) {
+  Logger.log("=== getChatMessages_ v3 ===");
   Logger.log("ticketId: " + ticketId + ", reunion: " + reunion + ", tipoDecision: " + tipoDecision);
 
   if (!ticketId || String(ticketId).trim() === "") {
@@ -265,7 +265,7 @@ function getChatMessages(ticketId, reunion, tipoDecision) {
     };
 
   } catch (error) {
-    Logger.log("❌ Error en getChatMessages: " + error.message);
+    Logger.log("❌ Error en getChatMessages_: " + error.message);
 
     return {
       success: false,
@@ -279,8 +279,8 @@ function getChatMessages(ticketId, reunion, tipoDecision) {
  * Enviar mensaje de chat.
  * Guarda usando los encabezados reales de Forum_Dudas para no desordenar columnas.
  */
-function sendChatMessage(payload) {
-  Logger.log("📤 === sendChatMessage v3 ===");
+function sendChatMessage_(payload) {
+  Logger.log("📤 === sendChatMessage_ v3 ===");
   Logger.log("Payload recibido: " + JSON.stringify(payload));
 
   var lock = null;
@@ -355,7 +355,7 @@ function sendChatMessage(payload) {
     };
 
   } catch (error) {
-    Logger.log("❌ Error en sendChatMessage: " + error.message);
+    Logger.log("❌ Error en sendChatMessage_: " + error.message);
 
     return {
       success: false,
@@ -379,7 +379,7 @@ function sendChatMessage(payload) {
  * Devuelve mapa por clave:
  * Registro_Acreditacion::TipoDecision
  */
-function obtenerDudasPorReunionChat(reunion) {
+function obtenerDudasPorReunionChat_(reunion) {
   try {
     Logger.log("📋 Obteniendo dudas para reunión: " + reunion);
 
@@ -441,7 +441,7 @@ function obtenerDudasPorReunionChat(reunion) {
 /**
  * Obtener estadísticas del chat.
  */
-function obtenerEstadisticasChat() {
+function obtenerEstadisticasChat_() {
   try {
     var sheet = CHAT_ensureForumDudasFinal_();
 
@@ -503,9 +503,9 @@ function obtenerEstadisticasChat() {
 /**
  * Exportar historial de chat de un registro.
  */
-function exportarHistorialChat(registro, reunion, tipoDecision) {
+function exportarHistorialChat_(registro, reunion, tipoDecision) {
   try {
-    var historial = getChatMessages(registro, reunion, tipoDecision);
+    var historial = getChatMessages_(registro, reunion, tipoDecision);
 
     if (!historial.success || historial.data.length === 0) {
       return {
@@ -575,7 +575,7 @@ function exportarHistorialChat(registro, reunion, tipoDecision) {
 /**
  * Buscar en mensajes de chat.
  */
-function buscarEnChat(terminoBusqueda, reunion) {
+function buscarEnChat_(terminoBusqueda, reunion) {
   try {
     if (!terminoBusqueda || terminoBusqueda.trim().length < 2) {
       return {
@@ -661,7 +661,7 @@ function buscarEnChat(terminoBusqueda, reunion) {
 /**
  * Limpiar mensajes antiguos.
  */
-function limpiarMensajesAntiguos(diasAntiguedad) {
+function limpiarMensajesAntiguos_(diasAntiguedad) {
   if (!diasAntiguedad) diasAntiguedad = 180;
 
   try {
@@ -732,7 +732,7 @@ function limpiarMensajesAntiguos(diasAntiguedad) {
 /**
  * Test del sistema de chat.
  */
-function testSistemaChat() {
+function testSistemaChat_() {
   Logger.log("🧪 === TEST SISTEMA CHAT v3 ===");
 
   var testResults = {
@@ -755,7 +755,7 @@ function testSistemaChat() {
       Logger.log("✅ Hoja de chat accesible");
     }
 
-    var sendResult = sendChatMessage({
+    var sendResult = sendChatMessage_({
       reunion: "00-0000",
       registro: testResults.testId,
       tipoDecision: "TEST_DECISION",
@@ -776,7 +776,7 @@ function testSistemaChat() {
       }
     }
 
-    var getResult = getChatMessages(testResults.testId, "00-0000", "TEST_DECISION");
+    var getResult = getChatMessages_(testResults.testId, "00-0000", "TEST_DECISION");
 
     if (getResult && getResult.success && getResult.data && getResult.data.length > 0) {
       testResults.getMessage = true;
@@ -815,7 +815,7 @@ function testSistemaChat() {
 /**
  * Debug de la hoja de chat.
  */
-function debugHojaChat() {
+function debugHojaChat_() {
   try {
     var ss = SpreadsheetApp.openById(CHAT_CONFIG.SPREADSHEET_ID);
 
@@ -873,7 +873,7 @@ function debugHojaChat() {
 // =====================================================================================
 
 function CHAT_v2_getConsultaByRegistro_(registro, reunion, tipoDecision) {
-  SEG_actualizarEstructuraConsultasV2();
+  SEG_ensureEstructuraConsultasV2Fast_();
   var ss = SpreadsheetApp.openById(CONFIG.VOTACIONES);
   var sheet = ss.getSheetByName(CONFIG.HOJA_DUDAS);
   if (!sheet || sheet.getLastRow() <= 1) return null;
@@ -882,21 +882,22 @@ function CHAT_v2_getConsultaByRegistro_(registro, reunion, tipoDecision) {
   registro = String(registro || "").trim();
   reunion = String(reunion || "").trim();
   tipoDecision = String(tipoDecision || "").trim();
-  for (var i = 0; i < vals.length; i++) {
-    var r = vals[i];
-    var okReg = String(OGA_get_(r, headers, "Registro_Acreditacion") || "").trim() === registro || String(OGA_get_(r, headers, "Consulta_ID") || "").trim() === registro;
-    var okReu = !reunion || String(OGA_get_(r, headers, "Reunion") || "").trim() === reunion;
-    var okTipo = !tipoDecision || String(OGA_get_(r, headers, "TipoDecision") || "").trim() === tipoDecision;
-    if (okReg && okReu && okTipo) return SEG_serializarConsultaV2_(r, headers, i + 2, true);
+  if (!registro || !reunion || !tipoDecision) return null;
+  var matches=[];
+  for (var i=0;i<vals.length;i++) {
+    var r=vals[i];
+    if (String(OGA_get_(r,headers,'Reunion')||'').trim()!==reunion || String(OGA_get_(r,headers,'TipoDecision')||'').trim()!==tipoDecision) continue;
+    if (String(OGA_get_(r,headers,'Registro_Acreditacion')||'').trim()===registro || String(OGA_get_(r,headers,'Consulta_ID')||'').trim()===registro) matches.push(i);
   }
+  if(matches.length===1) return SEG_serializarConsultaV2_(vals[matches[0]],headers,matches[0]+2,true);
   return null;
 }
 
-function getChatMessages(ticketId, reunion, tipoDecision, includeInternal) {
+function getChatMessages_(ticketId, reunion, tipoDecision, includeInternal) {
   try {
     var consulta = CHAT_v2_getConsultaByRegistro_(ticketId, reunion, tipoDecision);
     if (!consulta || !consulta.consultaId) return { success: true, data: [], message: "Sin mensajes" };
-    var hilo = SEG_obtenerHiloConsulta_(consulta.consultaId, includeInternal === true);
+    var hilo = SEG_obtenerHiloConsulta_(consulta.consultaId, includeInternal === true, consulta.hiloId);
     var data = hilo.map(function(m) {
       return {
         id: m.mensajeId,
@@ -922,19 +923,26 @@ function getChatMessages(ticketId, reunion, tipoDecision, includeInternal) {
   }
 }
 
-function sendChatMessage(payload) {
+function sendChatMessage_(payload) {
   try {
     payload = payload || {};
     var found = null;
+    
+    // 1. Buscar a qué consulta pertenece el mensaje
     if (payload.rowNumber || payload.consultaId) found = SEG_getConsultaByRowOrId_(payload);
     else {
       var c = CHAT_v2_getConsultaByRegistro_(payload.registro, payload.reunion, payload.tipoDecision);
       if (c) found = SEG_getConsultaByRowOrId_({ consultaId: c.consultaId });
     }
+    
     if (!found || !found.ok) return { success: false, message: "Consulta no encontrada para registrar mensaje." };
+    
     var c2 = found.consulta;
     var tipo = String(payload.tipoMensaje || payload.tipo || "SEGUIMIENTO").toUpperCase();
     var vis = (tipo === "SUGERENCIA_ADMIN" || tipo === "COMENTARIO_INTERNO") ? "INTERNA_OGA" : "PUBLICA";
+    var mensajeTexto = String(payload.mensaje || "");
+    
+    // 2. Crear y guardar el mensaje en la hoja (Historial)
     var msgId = SEG_crearMensajeHilo_({
       consultaId: c2.consultaId,
       hiloId: c2.hiloId,
@@ -946,18 +954,79 @@ function sendChatMessage(payload) {
       visibilidad: vis,
       destinatario: String(payload.destinatario || ""),
       destinatarioEmail: String(payload.destinatarioEmail || ""),
-      mensaje: String(payload.mensaje || ""),
+      mensaje: mensajeTexto,
       origen: String(payload.origen || "CHAT"),
       estado: "ACTIVO",
       rowConsulta: found.rowNumber
     });
+    
+    // 3. Actualizar los contadores de la consulta principal
     SEG_actualizarContadoresConsulta_(found.rowNumber);
-    return { success: true, duda: { mensajeId: msgId, timestamp: new Date().toISOString(), usuario: payload.usuario || payload.autor || "", rol: payload.rol || payload.autorRol || "", mensaje: payload.mensaje || "", tipo: tipo, visibilidad: vis }, message: "Mensaje guardado correctamente" };
+
+    // =========================================================================
+    // 5. ENVÍO DE CORREO (Notificación tipo WhatsApp)
+    // =========================================================================
+    // Si el mensaje es público, envía un correo al usuario destino y a los oficiales OGA
+    if (vis === "PUBLICA") {
+      var appUrl = typeof CFG_getAppUrl_ === "function" ? CFG_getAppUrl_() : ScriptApp.getService().getUrl();
+      // Enlace para ingresar directo al panel a responder
+      var enlacePanel = appUrl + "?page=seguimientoVotaciones"; 
+      
+      // Construir correo estilizado
+      var htmlMensaje = 
+        "<div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden'>" +
+          "<div style='background:#1e40af;color:white;padding:15px;text-align:center;'>" +
+            "<h3 style='margin:0'>Nuevo Mensaje - Expediente " + c2.registro + "</h3>" +
+          "</div>" +
+          "<div style='padding:20px;background:#f8fafc'>" +
+            "<p><strong>Enviado por:</strong> " + String(payload.usuario || payload.autor) + "</p>" +
+            "<p><strong>Reunión:</strong> " + c2.reunion + " | <strong>Decisión:</strong> " + c2.tipoDecision + "</p>" +
+            "<div style='background:white;padding:15px;border-left:4px solid #3b82f6;border-radius:5px;margin:15px 0;font-size:15px;'>" +
+              "<em>\"" + mensajeTexto + "\"</em>" +
+            "</div>" +
+            "<div style='text-align:center;margin-top:20px'>" +
+              "<a href='" + enlacePanel + "' style='background:#2563eb;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:bold;display:inline-block;'>Abrir sistema para responder</a>" +
+            "</div>" +
+          "</div>" +
+        "</div>";
+
+      // Quién recibe el correo (Si lo escribe el oficial, se envía al miembro del consejo, y viceversa)
+      var emailDestino = "";
+      if (OGA_esAdministrador_(payload.email)) {
+         emailDestino = c2.email; // Va para el miembro del consejo
+      } else {
+         emailDestino = CONFIG.ACCESO_SEGUIMIENTO_CORREOS.join(","); // Va para el equipo OGA
+      }
+
+      // Enviar correo (Envolver en try/catch para no interrumpir el chat si falla el correo)
+      try {
+        MailApp.sendEmail({
+          to: emailDestino,
+          subject: "[Chat Votaciones OGA] Nuevo mensaje: " + c2.registro,
+          htmlBody: htmlMensaje,
+          name: "Chat OGA"
+        });
+      } catch(e) {
+        Logger.log("Error enviando correo del chat: " + e.message);
+      }
+    }
+    // =========================================================================
+
+    return { 
+      success: true, 
+      duda: { 
+        mensajeId: msgId, 
+        timestamp: new Date().toISOString(), 
+        usuario: payload.usuario || payload.autor || "", 
+        rol: payload.rol || payload.autorRol || "", 
+        mensaje: payload.mensaje || "", 
+        tipo: tipo, 
+        visibilidad: vis 
+      }, 
+      message: "Mensaje enviado y notificado correctamente" 
+    };
+    
   } catch (err) {
     return { success: false, message: "Error al enviar mensaje Chat V2: " + err.message };
   }
-}
-
-function obtenerDudasPorReunionChat(reunion) {
-  return obtenerDudasPorReunion(reunion);
 }
