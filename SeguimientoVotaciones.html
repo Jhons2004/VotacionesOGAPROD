@@ -11,9 +11,9 @@
       theme: {
         extend: {
           colors: {
-            ogaBlue: '#1E3A8A',
-            ogaBlue2: '#2563EB',
-            ogaGreen: '#16A34A'
+            ogaBlue: '#13314E',
+            ogaBlue2: '#1388C9',
+            ogaGreen: '#0E9B73'
           },
           boxShadow: {
             soft: '0 12px 30px rgba(15, 23, 42, 0.10)'
@@ -25,10 +25,10 @@
 
   <style>
     :root {
-      --blue: #1E3A8A;
-      --blue2: #2563EB;
-      --bg: #F1F5F9;
-      --text: #0F172A;
+      --blue: #13314E;
+      --blue2: #1388C9;
+      --bg: #EEF4F8;
+      --text: #183149;
     }
 
     * { box-sizing: border-box; }
@@ -53,7 +53,7 @@
       min-height: 520px;
       border-radius: 18px;
       border: 1px solid #BFDBFE;
-      background: linear-gradient(180deg, #EFF6FF 0%, #E0F2FE 100%);
+      background: linear-gradient(180deg, #F8FCFF 0%, #E4F5FB 100%);
       padding: 12px;
     }
 
@@ -178,8 +178,8 @@
     .btn:hover { filter: brightness(.96); transform: translateY(-1px); }
     .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 
-    .btn-primary { background: #2563EB; color: white; }
-    .btn-dark { background: #1E3A8A; color: white; }
+    .btn-primary { background: linear-gradient(115deg,#1180C0,#23B8DE); color: white; }
+    .btn-dark { background: #13314E; color: white; }
     .btn-green { background: #16A34A; color: white; }
     .btn-red { background: #DC2626; color: white; }
     .btn-gray { background: #E2E8F0; color: #0F172A; }
@@ -256,80 +256,46 @@
       .kanban-grid { grid-template-columns: 1fr; }
       .modal-card { width: 100%; }
     }
+    /* V8: legibilidad sin alterar reglas de asignación ni cola. */
+    .kanban-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+    .kanban-col{background:#f5f8fc;border-color:#d7e1ea;min-height:400px}
+    .kanban-card{border-color:#d7e1ea;box-shadow:0 3px 12px #0f172a09;overflow-wrap:anywhere}
+    .kanban-card p{line-height:1.55}.kanban-card .kanban-pregunta{font-size:15px;white-space:pre-wrap;color:#24394e}
+    .kanban-card:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+    #hiloConsultaContenido .whitespace-pre-wrap{font-size:16px;line-height:1.7;overflow-wrap:anywhere}
+    .modal-card{width:min(1020px,98vw)}
+    @media(max-width:1120px){.kanban-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:700px){.kanban-grid{grid-template-columns:minmax(0,1fr)}.kanban-col{min-height:0}.modal-card{width:100%}}
+    /* V8.3 · misma familia visual del Consejo, sin tocar la gestión. */
+    :root{--blue:#175b76;--blue2:#197f87;--bg:#f1f5f9;--text:#172d43}
+    body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(ellipse at 10% 0%,#dcefeb70,transparent 45%),var(--bg);line-height:1.5}
+    body>header{background:linear-gradient(115deg,#133f5c,#176f7a)!important;box-shadow:0 5px 20px #123f5c1c!important}
+    body>header h1{font-size:clamp(1.15rem,2.4vw,1.65rem)!important;letter-spacing:-.035em;font-weight:750!important}
+    body>header .max-w-7xl,body>main{max-width:1550px}
+    body>main{padding-top:16px}
+    .kanban-grid{gap:12px;grid-template-columns:repeat(4,minmax(250px,1fr));padding:2px 2px 12px;scrollbar-color:#aabdc8 transparent;scrollbar-width:thin}
+    .kanban-col{border-radius:15px;border:1px solid #dbe5ed;background:#eaf0f5;padding:10px;min-height:380px;box-shadow:inset 0 3px 0 #90aabd}
+    .kanban-col[data-estado="EN_REVISION"]{box-shadow:inset 0 3px 0 #c7a054}.kanban-col[data-estado="RESPONDIDA"]{box-shadow:inset 0 3px 0 #3c9b85}.kanban-col[data-estado="CERRADA"]{box-shadow:inset 0 3px 0 #91a0ad}
+    .kanban-col>div:first-child h3{font-size:.88rem;font-weight:750}.kanban-card{background:#fff;border:1px solid #dbe5ed;border-radius:12px;padding:12px;box-shadow:0 3px 12px #1639500b;transition:box-shadow .18s,border-color .18s}.kanban-card:hover{transform:none;border-color:#81aeb7;box-shadow:0 6px 18px #123f5c13}.kanban-card .kanban-pregunta{font-size:.9rem;line-height:1.6;color:#24394e}.kanban-card p{overflow-wrap:anywhere}.badge{font-size:.66rem;letter-spacing:.015em;font-weight:700}
+    .btn{font-size:.83rem;font-weight:650;min-height:40px;border-radius:10px;padding:9px 13px;transition:background .18s,box-shadow .18s}.btn:hover{transform:none}.btn-primary{background:#17677f}.btn-dark{background:#16455f}.btn-green{background:#087b59}.btn-gray{background:#e7edf3;color:#263f56}.btn:focus-visible,.input:focus-visible,.kanban-card:focus-visible{outline:2px solid #087e9c;outline-offset:3px}.input{border-color:#cfdee9;border-radius:10px;font-size:.9rem}.input:focus{border-color:#23869a;box-shadow:0 0 0 3px #23869a18}
+    .modal-card{border-radius:17px;box-shadow:0 14px 60px #102a4330}.modal-card>div:first-child.bg-gradient-to-r{background:linear-gradient(115deg,#133f5c,#176f7a)!important}.toast{border-radius:12px}
+    @media(max-width:700px){.kanban-grid{grid-template-columns:minmax(0,1fr);gap:10px}.kanban-col{min-height:0}.kanban-card{padding:11px}body>main{padding-top:12px}body>header .max-w-7xl{padding-top:12px;padding-bottom:12px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
 
-    /* ===== Visor documentos expediente V10 - vista completa interna ===== */
-    /* ===== Visor interno de documentación V12 ===== */
-    .docs-v10-overlay{
-      position:fixed; inset:0; z-index:99998; display:none; align-items:stretch; justify-content:center;
-      background:radial-gradient(circle at top left, rgba(37,99,235,.28), transparent 34%), rgba(2,6,23,.92);
-      padding:10px;
-    }
-    .docs-v10-overlay.docs-v10-open{display:flex}
-    .docs-v10-modal{
-      width:100%; height:calc(100vh - 20px); max-height:calc(100vh - 20px);
-      background:#f8fafc; border:1px solid rgba(147,197,253,.45); border-radius:26px;
-      overflow:hidden; display:flex; flex-direction:column; box-shadow:0 30px 95px rgba(0,0,0,.55);
-    }
-    .dark .docs-v10-modal{background:#020617; border-color:rgba(96,165,250,.32)}
-    .docs-v10-header{
-      background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 48%,#2563eb 100%); color:#fff;
-      padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
-      border-bottom:1px solid rgba(255,255,255,.13);
-    }
-    .docs-v10-title{min-width:0; flex:1}
-    .docs-v10-title h2{font-size:18px; line-height:1.2; font-weight:900; display:flex; align-items:center; gap:8px; margin:0}
-    .docs-v10-title p{font-size:12px; color:#dbeafe; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-    .docs-v10-actions{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
-    .docs-v10-btn{
-      border:1px solid rgba(255,255,255,.18); color:#fff; background:rgba(255,255,255,.12); padding:9px 12px; border-radius:13px;
-      font-weight:850; font-size:12px; cursor:pointer; transition:.16s ease; display:inline-flex; align-items:center; gap:6px;
-    }
-    .docs-v10-btn:hover{background:rgba(255,255,255,.22); transform:translateY(-1px)}
-    .docs-v10-badge{padding:7px 10px; border-radius:999px; background:rgba(22,163,74,.20); border:1px solid rgba(187,247,208,.26); font-size:11px; font-weight:900; color:#dcfce7}
-    .docs-v10-body{display:grid; grid-template-columns:360px minmax(0,1fr); flex:1; min-height:0; background:#eef4ff}
-    .dark .docs-v10-body{background:#020617}
-    .docs-v10-list{border-right:1px solid #bfdbfe; background:linear-gradient(180deg,#f8fbff,#eef6ff); padding:14px; overflow:auto; min-height:0}
-    .dark .docs-v10-list{background:linear-gradient(180deg,#0b1220,#020617); border-color:#1e293b}
-    .docs-v10-search{width:100%; border:1px solid #bfdbfe; border-radius:14px; padding:11px 12px; font-size:13px; outline:none; background:#fff; color:#0f172a; margin-bottom:12px}
-    .docs-v10-search:focus{border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,.16)}
-    .dark .docs-v10-search{background:#111827; color:#e5e7eb; border-color:#334155}
-    .docs-v10-view{display:flex; flex-direction:column; min-width:0; min-height:0; background:#fff}
-    .dark .docs-v10-view{background:#0f172a}
-    .docs-v10-info{margin:12px; padding:11px 13px; border-radius:16px; border:1px solid #bfdbfe; background:#eff6ff; color:#1e3a8a; font-size:13px; flex-shrink:0}
-    .dark .docs-v10-info{background:rgba(30,58,138,.28); border-color:#1d4ed8; color:#dbeafe}
-    .docs-v10-stage{margin:0 12px 12px; border:1px solid #cbd5e1; border-radius:20px; overflow:hidden; background:#f8fafc; min-height:0; flex:1; display:flex; align-items:stretch; justify-content:center; position:relative}
-    .dark .docs-v10-stage{background:#020617; border-color:#334155}
-    .docs-v10-empty{height:100%; min-height:420px; width:100%; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:#64748b}
-    .dark .docs-v10-empty{color:#cbd5e1}
-    .docs-v10-doc-item{width:100%; text-align:left; padding:13px; border:1px solid #dbeafe; background:#fff; border-radius:16px; cursor:pointer; transition:.16s ease; margin-bottom:10px; box-shadow:0 8px 18px rgba(15,23,42,.04)}
-    .docs-v10-doc-item:hover{border-color:#60a5fa; box-shadow:0 12px 28px rgba(37,99,235,.14); transform:translateY(-1px)}
-    .dark .docs-v10-doc-item{background:#111827; border-color:#334155; color:#e5e7eb; box-shadow:none}
-    .docs-v10-doc-item.doc-item-active{border-color:#2563eb!important; background:#eff6ff!important; box-shadow:0 12px 30px rgba(37,99,235,.22)}
-    .dark .docs-v10-doc-item.doc-item-active{border-color:#60a5fa!important; background:rgba(30,58,138,.50)!important}
-    .docs-v10-frameWrap{position:relative; width:100%; height:100%; min-height:calc(100vh - 178px); background:#111827; overflow:hidden}
-    .docs-v10-frame{width:100%; height:100%; min-height:calc(100vh - 178px); border:0; background:#fff; display:block}
-    .docs-v10-toolbarBlocker{position:absolute; z-index:5; top:0; left:0; right:0; height:58px; display:flex; align-items:center; justify-content:center; gap:8px; pointer-events:auto; background:linear-gradient(135deg,rgba(15,23,42,.97),rgba(30,58,138,.95)); color:#dbeafe; font-size:12px; font-weight:900; border-bottom:1px solid rgba(147,197,253,.28)}
-    .docs-v10-imageBox{width:100%; height:100%; min-height:calc(100vh - 178px); display:flex; align-items:center; justify-content:center; overflow:auto; background:#0f172a; padding:18px}
-    .docs-v10-imageBox img{max-width:100%; max-height:100%; object-fit:contain; border-radius:14px; box-shadow:0 18px 45px rgba(0,0,0,.28)}
-    .docs-v10-textBox{width:100%; height:100%; min-height:calc(100vh - 178px); overflow:auto; background:#0f172a; color:#e5e7eb; padding:20px; font-family:Consolas,Monaco,monospace; font-size:13px; line-height:1.55; white-space:pre-wrap}
-    .docs-v10-wide .docs-v10-body{grid-template-columns:0 minmax(0,1fr)}
-    .docs-v10-wide .docs-v10-list{display:none}
-    .docs-open-btn,.btn-docs-votacion-oficial-v11{
-      display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:12px 18px; border-radius:14px;
-      background:linear-gradient(135deg,#1d4ed8,#2563eb); color:#fff; font-weight:900; box-shadow:0 12px 24px rgba(37,99,235,.28); transition:.18s ease; border:1px solid rgba(255,255,255,.15);
-    }
-    .docs-open-btn:hover,.btn-docs-votacion-oficial-v11:hover{background:linear-gradient(135deg,#1e40af,#1d4ed8); transform:translateY(-1px)}
-    @media(max-width:900px){
-      .docs-v10-overlay{padding:0}.docs-v10-modal{height:100vh;max-height:100vh;border-radius:0}
-      .docs-v10-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}.docs-v10-list{border-right:0;border-bottom:1px solid #bfdbfe;max-height:220px}.docs-v10-title h2{font-size:16px}.docs-v10-actions{width:100%}.docs-v10-btn{flex:1;justify-content:center}.docs-v10-frame,.docs-v10-frameWrap,.docs-v10-imageBox,.docs-v10-textBox{min-height:calc(100vh - 330px)}
-      .docs-v10-wide .docs-v10-body{grid-template-columns:1fr;grid-template-rows:0 1fr}.docs-v10-wide .docs-v10-list{display:none}
-    }
-
-  </style>
+  
+    /* V8.5.1: identidad institucional coherente con el portal del Consejo. */
+    :root{--blue:#075487;--blue2:#0877b4;--bg:#f1f4f6;--text:#172f45}
+    body{background:var(--bg)}body>header{background:#fff!important;color:var(--text)!important;border-top:5px solid #19a8cd;border-bottom:1px solid #dce5ec;box-shadow:0 3px 14px #163b5510!important}
+    body>header .text-blue-100,body>header .text-white{color:var(--text)!important}body>header #usuarioCorreo{overflow-wrap:anywhere}
+    body>header .bg-white\/12{background:#f6f8fa;border:1px solid #dce5ec;min-width:0}
+    .kanban-col{background:#edf2f6;border-color:#dce5ec;border-radius:12px}.kanban-card{border-radius:10px;border-color:#dce5ec}.kanban-card:hover{border-color:#169ac4}
+    .btn-primary{background:#0875b0}.btn-dark{background:#075487}.input:focus{border-color:#087d9b;box-shadow:0 0 0 3px #66d9eb38}.modal-card>div:first-child.bg-gradient-to-r{background:#075487!important}
+    </style>
 </head>
 
 <body>
   <script>
+    let TOKEN_KANBAN_OGA = <?!= typeof tokenKanbanJSON !== 'undefined' ? tokenKanbanJSON : '""' ?>;
     let USUARIO_SEGUIMIENTO = <?!= typeof usuarioSeguimientoJSON !== 'undefined' ? usuarioSeguimientoJSON : '{}' ?>;
     const CONSULTA_DIRECTA = <?!= typeof consultaDirectaJSON !== 'undefined' ? consultaDirectaJSON : '""' ?>;
     const MENSAJE_DIRECTO = <?!= typeof mensajeDirectoJSON !== 'undefined' ? mensajeDirectoJSON : '""' ?>;
@@ -375,7 +341,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5">
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div class="flex items-center gap-4">
-          <div class="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center text-3xl shadow-lg">📌</div>
+          <div class="w-14 h-14 rounded-xl bg-cyan-50 text-sky-700 border border-sky-100 flex items-center justify-center text-lg font-bold">OGA</div>
           <div>
             <h1 class="text-2xl sm:text-3xl font-black leading-tight">Seguimiento de Votaciones OGA</h1>
             <p class="text-blue-100 text-sm mt-1">Kanban de consultas, respuestas y recordatorios de votación.</p>
@@ -559,7 +525,6 @@
           <button id="btnResponder" class="btn btn-primary" onclick="responderConsulta(false)">📨 Responder</button>
           <button id="btnResponderCerrar" class="btn btn-dark" onclick="responderConsulta(true)">✅ Responder y cerrar</button>
           <button id="btnSugerir" class="btn btn-yellow" onclick="abrirModalSugerencia()">💡 Sugerir respuesta</button>
-          <button id="btnVerDocsConsulta" class="btn btn-primary" onclick="abrirVisorDocsConsultaKanban()">🗂️ Abrir visor interno</button>
           <button id="btnComentario" class="btn btn-yellow" onclick="agregarComentarioInterno()">📝 Comentario interno</button>
           <button class="btn btn-gray" onclick="cerrarModalConsulta()">Cerrar</button>
         </div>
@@ -567,51 +532,6 @@
     </div>
   </div>
 
-
-
-
-
-  <!-- MODAL V12 VISOR INTERNO DESDE CONSULTA KANBAN -->
-  <div id="modalDocsConsultaKanban" class="docs-v10-overlay" aria-hidden="true">
-    <div id="docsV10ModalConsulta" class="docs-v10-modal" role="dialog" aria-modal="true" aria-labelledby="docsConsultaTitulo">
-      <div class="docs-v10-header">
-        <div class="docs-v10-title">
-          <h2 id="docsConsultaTitulo">👁️ Visor de documentos del expediente</h2>
-          <p id="docsConsultaSubtitulo">Seleccione un documento para previsualizarlo sin abrir Drive.</p>
-        </div>
-        <div class="docs-v10-actions">
-          <span class="docs-v10-badge">🔒 Sin enlaces externos</span>
-          <button type="button" class="docs-v10-btn" onclick="toggleVistaAmpliaDocsConsultaKanban()">↔ Ampliar panel interno</button>
-          <button type="button" class="docs-v10-btn" onclick="cerrarVisorDocsConsultaKanban()">✖ Cerrar</button>
-        </div>
-      </div>
-      <div class="docs-v10-body">
-        <aside class="docs-v10-list" aria-label="Lista de documentos">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="font-black text-slate-800 text-sm uppercase tracking-wide">Documentos</h3>
-            <span id="docsConsultaTotal" class="text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-700 font-black">0</span>
-          </div>
-          <div id="docsConsultaLista" class="space-y-2">
-            <div class="text-sm text-slate-500 italic">Cargando documentos...</div>
-          </div>
-        </aside>
-        <section class="docs-v10-view" aria-label="Vista previa del documento">
-          <div id="docsConsultaInfo" class="docs-v10-info">
-            Seleccione un documento para visualizarlo aquí. El visor bloquea botones externos y evita abrir Drive en otra pestaña.
-          </div>
-          <div id="docsConsultaViewer" class="docs-v10-stage">
-            <div class="docs-v10-empty">
-              <div>
-                <div class="text-5xl mb-3">📂</div>
-                <p class="font-bold">Sin documento seleccionado</p>
-                <p class="text-sm mt-1">Los documentos se mostrarán aquí en modo vista previa, sin descargarlos.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-  </div>
 
   <!-- MODAL SUGERENCIA INTERNA ADMIN → OFICIAL -->
   <div id="modalSugerencia" class="modal-bg">
@@ -854,6 +774,7 @@
       const reunion = safe(document.getElementById('filtroReunion').value);
       runServer('SEG_listarConsultasKanban', reunion, function(res) {
         consultas = Array.isArray(res.data) ? res.data : [];
+        if (res.usuario) { USUARIO_SEGUIMIENTO=res.usuario; initUsuario(); }
         renderKanban();
         abrirConsultaDirectaSiAplica();
       });
@@ -926,6 +847,8 @@
       const card = document.createElement('article');
       card.className = 'kanban-card';
       card.draggable = true;
+      card.tabIndex=0; card.setAttribute('role','button');
+      card.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();abrirConsultaExistente(c);}});
       card.dataset.rowNumber = c.rowNumber;
       card.dataset.consultaId = c.consultaId || '';
 
@@ -952,12 +875,12 @@
 
         <div class="flex items-center gap-2 text-xs text-slate-500 mb-2">
           <span class="estado-dot" style="background:${estado.dot}"></span>
-          <span>${escapeHtml(c.reunion || '')}</span>
+          <span>${escapeHtml(c.reunion || '')}${c.continuidadDestino?' · Historial para '+escapeHtml(c.continuidadDestino):''}</span>
           <span>•</span>
           <span>${escapeHtml(c.usuario || 'Usuario')}</span>
         </div>
 
-        <p class="text-sm text-slate-700 leading-snug mb-3">${escapeHtml(msg.length > 150 ? msg.slice(0, 150) + '...' : msg)}</p>
+        <p class="kanban-pregunta mb-3">${escapeHtml(msg.length > 360 ? msg.slice(0, 360) + '…' : msg)}</p>
 
         <div class="flex flex-wrap gap-2 text-[11px]">
           ${respuesta ? '<span class="badge" style="background:#DCFCE7;color:#166534">Respondida</span>' : ''}
@@ -966,7 +889,9 @@
           ${c.cerrado ? '<span class="badge" style="background:#E2E8F0;color:#334155">Cerrada</span>' : ''}
         </div>
 
-        <p class="text-[11px] text-slate-400 mt-3">Actualizado: ${formatDate(c.ultimaActualizacion || c.timestamp)}</p>
+        ${c.asignacionV82 && c.asignacionV82.estado!=='VALIDA' ? '<p class="text-xs font-semibold text-amber-700 mt-2">Revisar asignación · '+escapeHtml(c.asignacionV82.motivo)+'</p>' : ''}
+        <p class="text-xs text-slate-600 mt-3"><strong>Responsable:</strong> ${escapeHtml(c.responsable || "Sin asignar")}</p>
+        <p class="text-xs text-slate-500 mt-1">Actualizado: ${formatDate(c.ultimaActualizacion || c.timestamp)}</p>
       `;
 
       return card;
@@ -1000,7 +925,6 @@
       document.getElementById('btnResponderCerrar').style.display = 'none';
       document.getElementById('btnComentario').style.display = 'none';
       document.getElementById('btnSugerir').style.display = 'none';
-      document.getElementById('btnVerDocsConsulta').style.display = 'none';
 
       abrirModal('modalConsulta');
     }
@@ -1028,6 +952,7 @@
         <b>Correo destino:</b> ${escapeHtml(c.email || 'Sin correo')}<br>
         <b>Creada:</b> ${formatDate(c.timestamp)} &nbsp; | &nbsp;
         <b>Última actualización:</b> ${formatDate(c.ultimaActualizacion)}
+        ${c.asignacionV82 && c.asignacionV82.estado!=='VALIDA' ? '<p class="text-amber-700 font-semibold mt-2">Asignación por revisar: '+escapeHtml(c.asignacionV82.motivo)+'</p>'+ (c.asignacionV82.esperado ? '<p>Oficial en Agenda: '+escapeHtml(c.asignacionV82.esperado)+'</p><button type="button" class="btn btn-gray mt-2" onclick="reconciliarConsultaOGA()">Sincronizar con Agenda</button>' : '') : ''}
         ${c.comentarioInterno ? '<hr class="my-2"><b>Comentarios internos:</b><br><pre class="whitespace-pre-wrap font-sans mt-1">' + escapeHtml(c.comentarioInterno) + '</pre>' : ''}
       `;
 
@@ -1036,7 +961,6 @@
       document.getElementById('btnResponderCerrar').style.display = 'inline-flex';
       document.getElementById('btnComentario').style.display = 'inline-flex';
       document.getElementById('btnSugerir').style.display = puedeSugerirConsulta(c) ? 'inline-flex' : 'none';
-      document.getElementById('btnVerDocsConsulta').style.display = (c.reunion && c.registro) ? 'inline-flex' : 'none';
 
       renderHiloConsulta(c);
       abrirModal('modalConsulta');
@@ -1131,131 +1055,6 @@ function responderConsulta(cerrar) {
         cerrarModalConsulta();
         cargarKanban();
       });
-    }
-
-
-
-    // ===== VISOR DOCUMENTOS DESDE CONSULTA KANBAN V10 =====
-    let docsConsultaActuales = [];
-
-    function abrirVisorDocsConsultaKanban() {
-      const c = consultaActual || {};
-      const payload = {
-        reunion: c.reunion || safe(document.getElementById('consultaReunion').value),
-        registro: c.registro || safe(document.getElementById('consultaRegistro').value),
-        tipoDecision: c.tipoDecision || safe(document.getElementById('consultaTipoDecision').value),
-        consultaId: c.consultaId || ''
-      };
-
-      if (!payload.reunion || !payload.registro) { toast('La consulta debe tener reunión y registro para buscar documentos.'); return; }
-
-      docsConsultaActuales = [];
-      const modal = document.getElementById('modalDocsConsultaKanban');
-      const box = document.getElementById('docsV10ModalConsulta');
-      if (box) box.classList.remove('docs-v10-wide');
-      if (modal) { modal.classList.add('docs-v10-open'); modal.setAttribute('aria-hidden','false'); }
-      document.body.style.overflow = 'hidden';
-
-      const subtitulo = document.getElementById('docsConsultaSubtitulo');
-      const lista = document.getElementById('docsConsultaLista');
-      const total = document.getElementById('docsConsultaTotal');
-      const info = document.getElementById('docsConsultaInfo');
-      const viewer = document.getElementById('docsConsultaViewer');
-
-      if (subtitulo) subtitulo.textContent = payload.registro + ' · ' + (payload.tipoDecision || 'Sin tipo de decisión');
-      if (total) total.textContent = '0';
-      if (lista) lista.innerHTML = '<div class="text-sm text-slate-500 flex items-center gap-2"><span class="loading-spinner"></span><span>Cargando documentos...</span></div>';
-      if (info) info.innerHTML = '<b>Expediente:</b> ' + escapeHtml(payload.registro) + ' &nbsp; | &nbsp; <b>Tipo:</b> ' + escapeHtml(payload.tipoDecision || '—') + '<br><span class="text-xs opacity-80">Vista completa interna: use “Vista amplia” para ocultar la lista y revisar el documento con más espacio.</span>';
-      if (viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="loading-spinner mx-auto mb-3"></div><p class="font-bold">Preparando visor...</p><p class="text-sm mt-1">Se están buscando los documentos vinculados a la decisión.</p></div></div>';
-
-      runServer('obtenerDocumentosDecisionPorConsulta', payload, function(res) {
-        if (!res || res.success === false) {
-          const msg = (res && res.message) ? res.message : 'No fue posible cargar los documentos.';
-          if (lista) lista.innerHTML = '<div class="p-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">' + escapeHtml(msg) + '</div>';
-          if (viewer) viewer.innerHTML = '<div class="docs-v10-empty text-red-600"><div><div class="text-5xl mb-3">⚠️</div><p class="font-bold">No se pudieron cargar los documentos</p><p class="text-sm mt-1">' + escapeHtml(msg) + '</p></div></div>';
-          return;
-        }
-
-        docsConsultaActuales = Array.isArray(res.data) ? res.data : [];
-        renderListaDocsConsultaKanban_(docsConsultaActuales, res);
-        if (docsConsultaActuales.length) visualizarDocConsultaKanban_(0);
-        else if (viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="text-5xl mb-3">📭</div><p class="font-bold">Sin documentos visualizables</p><p class="text-sm mt-1">Revise que la consulta tenga carpeta o enlaces válidos y permisos de lectura.</p></div></div>';
-      });
-    }
-
-    function renderListaDocsConsultaKanban_(docs, res) {
-      const lista = document.getElementById('docsConsultaLista');
-      const total = document.getElementById('docsConsultaTotal');
-      if (total) total.textContent = String(docs.length || 0);
-      if (!lista) return;
-      if (!docs.length) {
-        let extra = '';
-        if (res && Array.isArray(res.errores) && res.errores.length) extra = '<div class="mt-3 text-xs text-red-600">' + res.errores.map(escapeHtml).join('<br>') + '</div>';
-        lista.innerHTML = '<div class="p-3 rounded-xl bg-yellow-50 text-yellow-800 text-sm border border-yellow-200">No se encontraron documentos para previsualizar.' + extra + '</div>';
-        return;
-      }
-      lista.innerHTML = docs.map(function(doc, i) {
-        return '<button type="button" id="docConsultaItem_' + i + '" onclick="visualizarDocConsultaKanban_(' + i + ')" class="docs-v10-doc-item">' +
-          '<div class="flex items-start gap-3">' +
-            '<div class="text-2xl">' + escapeHtml(doc.icono || '📄') + '</div>' +
-            '<div class="min-w-0 flex-1">' +
-              '<p class="font-bold text-sm text-slate-900 truncate" title="' + escapeHtml(doc.nombre || '') + '">' + escapeHtml(doc.nombre || 'Sin nombre') + '</p>' +
-              '<p class="text-xs text-slate-500 mt-1">' + escapeHtml(doc.tipo || 'Archivo') + ' · ' + escapeHtml(doc.actualizadoTexto || 'Sin fecha') + '</p>' +
-              (doc.origen ? '<p class="text-[11px] text-blue-600 mt-1 truncate">📁 ' + escapeHtml(doc.origen) + '</p>' : '') +
-            '</div>' + '</div>' + '</button>';
-      }).join('');
-    }
-
-    let docsConsultaObjectUrl = '';
-    function limpiarObjectUrlDocsConsulta_() { if (docsConsultaObjectUrl) { try { URL.revokeObjectURL(docsConsultaObjectUrl); } catch(e) {} docsConsultaObjectUrl = ''; } }
-    function crearBlobUrlDocsConsulta_(base64, mime) {
-      const byteCharacters = atob(String(base64 || ''));
-      const sliceSize = 1024;
-      const byteArrays = [];
-      for (let offset = 0; offset < byteCharacters.length; offset += sliceSize) {
-        const slice = byteCharacters.slice(offset, offset + sliceSize);
-        const byteNumbers = new Array(slice.length);
-        for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
-        byteArrays.push(new Uint8Array(byteNumbers));
-      }
-      const blob = new Blob(byteArrays, { type: mime || 'application/octet-stream' });
-      docsConsultaObjectUrl = URL.createObjectURL(blob);
-      return docsConsultaObjectUrl;
-    }
-    function visualizarDocConsultaKanban_(i) {
-      const doc = docsConsultaActual[i];
-      const viewer = document.getElementById('docsConsultaViewer');
-      const info = document.getElementById('docsConsultaInfo');
-      if (!doc || !viewer) return;
-      limpiarObjectUrlDocsConsulta_();
-      document.querySelectorAll('[id^="docConsultaItem_"]').forEach(function(el) { el.classList.remove('doc-item-active'); });
-      const active = document.getElementById('docConsultaItem_' + i);
-      if (active) active.classList.add('doc-item-active');
-      if (info) info.innerHTML = '<b>' + escapeHtml(doc.icono || '📄') + ' ' + escapeHtml(doc.nombre || 'Documento') + '</b><br><span class="text-xs opacity-80">' + escapeHtml(doc.tipo || 'Archivo') + ' · Actualizado: ' + escapeHtml(doc.actualizadoTexto || '—') + '</span>';
-      viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="spinner mx-auto mb-3"></div><p class="font-bold">Cargando documento en visor interno...</p></div></div>';
-      runServer('obtenerDocumentoDecisionContenido', { id: doc.id, mimeType: doc.mimeType, nombre: doc.nombre }, function(res) {
-        if (!res || res.success === false) { viewer.innerHTML = '<div class="docs-v10-empty text-red-600"><div><div class="text-5xl mb-3">⚠️</div><p class="font-bold">No se pudo renderizar</p><p class="text-sm mt-1">' + escapeHtml(res && res.message ? res.message : 'Error desconocido') + '</p></div></div>'; return; }
-        const modo = String(res.mode || '').toLowerCase();
-        if (modo === 'pdf' && res.base64) { const url = crearBlobUrlDocsConsulta_(res.base64, 'application/pdf'); viewer.innerHTML = '<div class="docs-v10-frameWrap"><iframe class="docs-v10-frame" src="' + escapeHtml(url) + '#toolbar=0&navpanes=0&scrollbar=1" sandbox="allow-scripts allow-same-origin"></iframe></div>'; }
-        else if (modo === 'image' && res.base64) { const url = crearBlobUrlDocsConsulta_(res.base64, res.mimeType || 'image/png'); viewer.innerHTML = '<div class="docs-v10-imageBox"><img src="' + escapeHtml(url) + '" alt="' + escapeHtml(doc.nombre || 'Documento') + '"></div>'; }
-        else if (modo === 'text') { viewer.innerHTML = '<pre class="docs-v10-textBox">' + escapeHtml(res.texto || '') + '</pre>'; }
-        else { const preview = res.previewUrl || doc.previewUrl || ''; viewer.innerHTML = '<div class="docs-v10-frameWrap"><div class="docs-v10-toolbarBlocker">🔒 Controles externos bloqueados · Vista interna OGA</div><iframe class="docs-v10-frame" src="' + escapeHtml(preview) + '" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms"></iframe></div>'; }
-      });
-    }
-
-    function toggleVistaAmpliaDocsConsultaKanban() {
-      const box = document.getElementById('docsV10ModalConsulta');
-      if (box) box.classList.toggle('docs-v10-wide');
-    }
-
-    function cerrarVisorDocsConsultaKanban() {
-      const modal = document.getElementById('modalDocsConsultaKanban');
-      const viewer = document.getElementById('docsConsultaViewer');
-      limpiarObjectUrlDocsConsulta_();
-      if (viewer) viewer.innerHTML = '<div class="docs-v10-empty"><div><div class="text-5xl mb-3">🗂️</div><p class="font-bold">Sin documento seleccionado</p><p class="text-sm mt-1">Los documentos se mostrarán aquí sin abrir Drive.</p></div></div>';
-      if (modal) { modal.classList.remove('docs-v10-open'); modal.setAttribute('aria-hidden','true'); }
-      document.body.style.overflow = '';
-      docsConsultaActuales = [];
     }
 
     function abrirModal(id) {
@@ -1381,7 +1180,7 @@ function responderConsulta(cerrar) {
     }
 
     function esAdminActual() {
-      return adminsKanban().indexOf(emailActual()) !== -1;
+      return String((USUARIO_SEGUIMIENTO||{}).rol||'').toUpperCase()==='ADMINISTRADOR' || adminsKanban().indexOf(emailActual()) !== -1;
     }
 
     function puedeSugerirConsulta(c) {
@@ -1445,7 +1244,7 @@ function responderConsulta(cerrar) {
       textarea.value = msg.mensaje || '';
       textarea.focus();
       toast('Sugerencia copiada como borrador. Puede editarla antes de responder.');
-      google.script.run.SEG_registrarUsoSugerenciaBorrador({
+      google.script.run.OGA_kanbanConsultaV82(TOKEN_KANBAN_OGA, "SEG_registrarUsoSugerenciaBorrador", {
         consultaId: consultaActual.consultaId,
         mensajeId: mensajeId,
         usuarioEmail: emailActual()
@@ -1531,6 +1330,7 @@ function responderConsulta(cerrar) {
             showLoading(false);
             // V4: No redirige. En Apps Script la navegación del iframe puede dejar la página en blanco.
             // Se crea la sesión en CacheService y se abre el Kanban en esta misma pantalla.
+            TOKEN_KANBAN_OGA = res.token || "";
             USUARIO_SEGUIMIENTO = res.usuario || {
               email: email,
               nombre: email,
@@ -1576,6 +1376,7 @@ function responderConsulta(cerrar) {
             msg.classList.remove('hidden');
             return;
           }
+          TOKEN_KANBAN_OGA = res.token || "";
           USUARIO_SEGUIMIENTO = (res && res.usuario) ? res.usuario : { email: email, nombre: email, rol: 'OGA', origen: 'DPI_RESPALDO' };
           const modal = document.getElementById('modalLoginKanban');
           if (modal) modal.style.display = 'none';
@@ -1694,6 +1495,8 @@ function responderConsulta(cerrar) {
         .withSuccessHandler(function(res) {
           setUiBusyV3(false);
           if (!res || res.success === false) {
+            if(functionName==='SEG_listarConsultasKanbanSeguro'){consultas=[];renderKanban();}
+            if(res && /Sesión Kanban vencida o inválida/.test(res.message||'')){TOKEN_KANBAN_OGA='';abrirLoginKanban();}
             toast((res && res.message) ? res.message : 'Ocurrió un error en el servidor.');
             return;
           }
@@ -1704,6 +1507,18 @@ function responderConsulta(cerrar) {
           toast((err && err.message) ? err.message : String(err || 'Error de conexión.'));
         });
 
+      const consultaOps = ['SEG_listarConsultasKanban','SEG_listarConsultasKanbanSeguro','SEG_obtenerConsultaKanbanDetalle','SEG_crearConsultaKanban','SEG_responderConsultaKanban','SEG_sugerirRespuestaConsulta','SEG_agregarComentarioInternoKanban','SEG_actualizarEstadoConsulta','OGA_reconciliarConsulta'];
+      if (consultaOps.includes(functionName)) {
+        if (!TOKEN_KANBAN_OGA) { setUiBusyV3(false); abrirLoginKanban(); return; }
+        if (functionName === 'SEG_actualizarEstadoConsulta') {
+          const c=consultas.find(x=>Number(x.rowNumber)===Number(args[0]));
+          args={rowNumber:args[0],consultaId:c?c.consultaId:'',estado:args[1]};
+        } else if (functionName === 'SEG_agregarComentarioInternoKanban' && consultaActual) {
+          args={...args,consultaId:consultaActual.consultaId};
+        }
+        runner.OGA_kanbanConsultaV82(TOKEN_KANBAN_OGA,functionName,args||{});
+        return;
+      }
       if (!runner || typeof runner[functionName] !== 'function') {
         setUiBusyV3(false);
         toast('Función del servidor no instalada: ' + functionName + '. Pegue Votaciones.gs V7 y despliegue nueva versión.');
@@ -1774,6 +1589,7 @@ function responderConsulta(cerrar) {
         <b>Correo destino Consejo:</b> ${escapeHtml(c.email || 'Sin correo')}<br>
         <b>Creada:</b> ${formatDate(c.timestamp)} &nbsp; | &nbsp;
         <b>Última actualización:</b> ${formatDate(c.ultimaActualizacion)}
+        ${c.asignacionV82 && c.asignacionV82.estado!=='VALIDA' ? '<p class="text-amber-700 font-semibold mt-2">Asignación por revisar: '+escapeHtml(c.asignacionV82.motivo)+'</p>'+ (c.asignacionV82.esperado && esAdminActual() ? '<p>Oficial en Agenda: '+escapeHtml(c.asignacionV82.esperado)+'</p><button type="button" class="btn btn-gray mt-2" onclick="reconciliarConsultaOGA()">Sincronizar con Agenda</button>' : '') : ''}
         ${c.comentarioInterno ? '<hr class="my-2"><b>Comentarios internos:</b><br><pre class="whitespace-pre-wrap font-sans mt-1">' + escapeHtml(c.comentarioInterno) + '</pre>' : ''}
       `;
 
@@ -1782,7 +1598,6 @@ function responderConsulta(cerrar) {
       document.getElementById('btnResponderCerrar').style.display = 'inline-flex';
       document.getElementById('btnComentario').style.display = 'inline-flex';
       document.getElementById('btnSugerir').style.display = puedeSugerirConsulta(c) ? 'inline-flex' : 'none';
-      document.getElementById('btnVerDocsConsulta').style.display = (c.reunion && c.registro) ? 'inline-flex' : 'none';
 
       renderHiloConsulta(c);
       abrirModal('modalConsulta');
@@ -1850,6 +1665,11 @@ function responderConsulta(cerrar) {
         cerrarModalConsulta();
         cargarKanban();
       }, 'Guardando sugerencia y encolando correo...');
+    }
+
+    function reconciliarConsultaOGA() {
+      if(!consultaActual || !confirm('¿Actualizar únicamente el oficial responsable de esta consulta según Agenda Consejo? No se enviarán correos.')) return;
+      runServer('OGA_reconciliarConsulta',{consultaId:consultaActual.consultaId,rowNumber:consultaActual.rowNumber},function(res){toast(res.message);cerrarModalConsulta();cargarKanban();},'Validando asignación en Agenda...');
     }
 
     function procesarColaCorreosManual() {
